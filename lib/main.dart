@@ -16,7 +16,7 @@ import 'firebase_options.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Firebase.initializeApp(options: _firebaseOptions());
   await _connectToEmulatorsIfAsked();
 
   // Crash reports go to Firebase Crashlytics in release builds only.
@@ -47,9 +47,26 @@ Future<void> main() async {
 ///   flutter run --dart-define=USE_FIREBASE_EMULATORS=true
 ///
 /// Ignored in release builds.
+const _useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS') && !kReleaseMode;
+
+/// With the emulators, platforms that have no Firebase app yet (iOS until
+/// `flutterfire configure` runs) get stand-in settings, so the app can be tried
+/// there before it is registered. Auth and Firestore then only talk to the
+/// emulators on this computer.
+FirebaseOptions _firebaseOptions() {
+  if (_useEmulators && defaultTargetPlatform != TargetPlatform.android) {
+    return FirebaseOptions(
+      apiKey: DefaultFirebaseOptions.android.apiKey,
+      appId: '1:327402994540:ios:00000000000000000000aa',
+      messagingSenderId: DefaultFirebaseOptions.android.messagingSenderId,
+      projectId: DefaultFirebaseOptions.android.projectId,
+    );
+  }
+  return DefaultFirebaseOptions.currentPlatform;
+}
+
 Future<void> _connectToEmulatorsIfAsked() async {
-  const useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
-  if (!useEmulators || kReleaseMode) return;
+  if (!_useEmulators) return;
   // The Android emulator reaches the computer at 10.0.2.2.
   final host = defaultTargetPlatform == TargetPlatform.android ? '10.0.2.2' : 'localhost';
   await FirebaseAuth.instance.useAuthEmulator(host, 9099);
