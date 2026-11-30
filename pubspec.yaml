@@ -1,34 +1,39 @@
-name: WellnessMate
-description: "A wellness tracking application with Firebase integration."
+name: wellnessmate
+description: "A gentle habit and mood companion with an axolotl who grows with you."
 publish_to: 'none'
 
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.5.3 <4.0.0'
+  sdk: ^3.9.0
 
 dependencies:
+  cloud_firestore: ^7.2.0
+  firebase_auth: ^7.1.0
+  firebase_core: ^5.2.0
+  firebase_crashlytics: ^6.1.0
   flutter:
     sdk: flutter
-  firebase_core: ^3.11.0
-  cloud_firestore: ^5.6.5
-  firebase_auth: ^5.5.1
-  cupertino_icons: ^1.0.8
-  intl: ^0.20.2
-  provider: ^6.1.2
+  flutter_riverpod: ^3.5.0
+  flutter_svg: ^2.5.1
+  go_router: ^18.1.4
+  intl: ^0.20.3
+  material_ui: ^1.11.1
+  shared_preferences: ^2.5.6
+  url_launcher: ^6.3.3
 
 dev_dependencies:
+  fake_cloud_firestore: ^4.5.0
+  flutter_lints: ^6.0.0
   flutter_test:
     sdk: flutter
-  flutter_lints: ^5.0.0
-  flutter_launcher_icons: ^0.14.3
 
 flutter:
   uses-material-design: true
 
+  # Only the mood faces ship with the app. The older icons and axolotl PNGs
+  # in images/ stay in the repo as artwork but aren't bundled.
   assets:
-    - images/
-    - images/Axolotls/
     - images/emojis/
   fonts:
     - family: Belanosima
@@ -36,8 +41,3 @@ flutter:
         - asset: fonts/Belanosima-Regular.ttf
         - asset: fonts/Belanosima-Bold.ttf
           weight: 700
-
-flutter_icons:
-  android: true
-  ios: true
-  image_path: "images/gamelogo.png"

@@ -1,0 +1,145 @@
+// Checks firestore.rules against the Firestore emulator.
+// Run: cd firestore-tests && npm install && npm test   (needs Java 17+)
+import { readFileSync } from 'node:fs';
+import { after, before, beforeEach, describe, test } from 'node:test';
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+} from '@firebase/rules-unit-testing';
+import {
+  Timestamp,
+  deleteDoc,
+  deleteField,
+  doc,
+  getDoc,
+  getDocs,
+  collection,
+  serverTimestamp,
+  setDoc,
+} from 'firebase/firestore';
+
+let env;
+const me = 'alice';
+const other = 'bob';
+
+before(async () => {
+  env = await initializeTestEnvironment({
+    projectId: 'demo-wellnessmate',
+    firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') },
+  });
+});
+after(() => env.cleanup());
+beforeEach(() => env.clearFirestore());
+
+const db = (uid) => (uid ? env.authenticatedContext(uid) : env.unauthenticatedContext()).firestore();
+
+const profile = { name: 'Alice', petName: 'Pip', axoMorph: 'mist', birthday: null, gender: null };
+const goal = { title: 'Walk', repeatsDaily: true, startDay: '2026-11-29', completedOn: null, archived: false };
+const entry = { text: 'A good day', mood: 'happy', date: Timestamp.now() };
+
+describe('profile', () => {
+  test('I can create, read, update and delete my own profile', async () => {
+    const ref = doc(db(me), 'users', me);
+    await assertSucceeds(setDoc(ref, { ...profile, createdAt: serverTimestamp() }));
+    await assertSucceeds(getDoc(ref));
+    await assertSucceeds(setDoc(ref, { petName: 'Bubbles' }, { merge: true }));
+    await assertSucceeds(deleteDoc(ref));
+  });
+
+  test("I can't read or write someone else's profile", async () => {
+    await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'users', other), profile));
+    await assertFails(getDoc(doc(db(me), 'users', other)));
+    await assertFails(setDoc(doc(db(me), 'users', other), profile));
+  });
+
+  test('signed-out visitors get nothing', async () => {
+    await assertFails(getDoc(doc(db(null), 'users', me)));
+    await assertFails(setDoc(doc(db(null), 'users', me), profile));
+  });
+
+  test('profiles from the first app version still update', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'users', me), { name: 'Alice', axoColor: 'pink', email: 'a@x.co' }));
+    await assertSucceeds(setDoc(doc(db(me), 'users', me), profile, { merge: true }));
+  });
+
+  test('silly values are refused', async () => {
+    await assertFails(setDoc(doc(db(me), 'users', me), { ...profile, name: 'x'.repeat(200) }));
+    await assertFails(setDoc(doc(db(me), 'users', me), { ...profile, birthday: 'yesterday' }));
+  });
+});
+
+describe('goals', () => {
+  const goalRef = (uid, owner = uid) => doc(db(uid), 'users', owner, 'tasks', 'g1');
+
+  test('I can manage my own goals', async () => {
+    await assertSucceeds(setDoc(goalRef(me), { ...goal, createdAt: serverTimestamp() }));
+    await assertSucceeds(setDoc(goalRef(me), { ...goal, repeatsDaily: false, completedOn: '2026-11-29' }, { merge: true }));
+    await assertSucceeds(getDocs(collection(db(me), 'users', me, 'tasks')));
+    await assertSucceeds(deleteDoc(goalRef(me)));
+  });
+
+  test("I can't touch someone else's goals", async () => {
+    await assertFails(setDoc(goalRef(me, other), goal));
+    await assertFails(getDocs(collection(db(me), 'users', other, 'tasks')));
+  });
+
+  test('ticking a goal from the first app version upgrades it', async () => {
+    await env.withSecurityRulesDisabled((ctx) =>
+      setDoc(doc(ctx.firestore(), 'users', me, 'tasks', 'g1'), { task_name: 'Go outside', isCompleted: false }));
+    await assertFails(setDoc(goalRef(me), { isCompleted: true }, { merge: true }));
+    await assertSucceeds(setDoc(goalRef(me), { ...goal, title: 'Go outside', completedOn: '2026-11-29' }, { merge: true }));
+  });
+
+  test('bad goals are refused', async () => {
+    await assertFails(setDoc(goalRef(me), { ...goal, title: '' }));
+    await assertFails(setDoc(goalRef(me), { ...goal, startDay: '29/11/2026' }));
+    await assertFails(setDoc(goalRef(me), { ...goal, repeatsDaily: 'yes' }));
+  });
+});
+
+describe('days', () => {
+  const dayRef = (uid, day = '2026-11-29', owner = uid) => doc(db(uid), 'users', owner, 'days', day);
+
+  test('I can mark and unmark goals on a day', async () => {
+    const write = (done) => setDoc(dayRef(me), { day: '2026-11-29', done, updatedAt: serverTimestamp() }, { merge: true });
+    await assertSucceeds(write({ g1: 'Walk' }));
+    await assertSucceeds(write({ g1: deleteField() }));
+    // Unmarking on a day with no record yet still works.
+    await assertSucceeds(setDoc(dayRef(me, '2026-11-30'), { day: '2026-11-30', done: { g1: deleteField() } }, { merge: true }));
+  });
+
+  test("the record has to match its day, and stays mine", async () => {
+    await assertFails(setDoc(dayRef(me), { day: '2026-11-28', done: {} }));
+    await assertFails(setDoc(dayRef(me, 'today'), { day: 'today', done: {} }));
+    await assertFails(setDoc(dayRef(me, '2026-11-29', other), { day: '2026-11-29', done: {} }));
+  });
+});
+
+describe('journal', () => {
+  const entryRef = (uid, owner = uid) => doc(db(uid), 'users', owner, 'diary_entries', 'e1');
+
+  test('my journal is mine alone', async () => {
+    await assertSucceeds(setDoc(entryRef(me), entry));
+    await assertSucceeds(getDoc(entryRef(me)));
+    await assertFails(getDoc(entryRef(other, me)));
+    await assertFails(setDoc(entryRef(me, other), entry));
+    await assertSucceeds(deleteDoc(entryRef(me)));
+  });
+
+  test('empty or huge entries are refused', async () => {
+    await assertFails(setDoc(entryRef(me), { ...entry, text: '' }));
+    await assertFails(setDoc(entryRef(me), { ...entry, text: 'x'.repeat(7000) }));
+  });
+});
+
+describe('everything else', () => {
+  test('the old shared collections are closed', async () => {
+    for (const name of ['daily_tasks', 'example_tasks', 'test']) {
+      await assertFails(getDocs(collection(db(me), name)));
+      await assertFails(setDoc(doc(db(me), name, 'x'), { title: 'hi' }));
+      await assertFails(deleteDoc(doc(db(me), name, 'x')));
+    }
+  });
+});

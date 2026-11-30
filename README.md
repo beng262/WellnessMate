@@ -10,10 +10,27 @@ WellnessMate is a gamified task management and wellness-tracking app built with 
 
 
 ## 🛠️ Tech Stack
-- **Flutter**: Cross-platform UI toolkit
-- **Dart**: Programming language
-- **Firebase**: Authentication, Cloud Firestore, Realtime updates
-- **Assets & Animations**: Hand-drawn illustrations, Lottie animations, custom icons
+- **Flutter** (Dart 3) with **Riverpod** for state and **go_router** for navigation
+- **Firebase**: Authentication, Cloud Firestore (works offline), Crashlytics
+- **flutter_svg** for the axolotl, recoloured per morph from one drawing
+
+### Project layout
+```
+lib/
+  core/        theme and colours, router, shared widgets, day keys
+  features/
+    auth/      welcome, sign-in, onboarding, account deletion
+    goals/     today's list, history calendar, goal data
+    journal/   entries and moods
+    profile/   the user's profile and axolotl
+    settings/  the You tab
+test/          unit, repository (fake Firestore) and widget tests
+firestore.rules  per-user security rules
+docs/        privacy policy and terms drafts, release steps
+```
+
+### Data
+Everything lives under `users/{uid}`: the profile document, `tasks` (goals), `days/{yyyy-MM-dd}` (what got done each day), and `diary_entries`. `firestore.rules` lets each account touch only its own documents.
 
 ## 🎨 Design & Artwork
 - All artwork, illustrations, and animations are fully hand-crafted by me.
@@ -41,10 +58,12 @@ WellnessMate is built at a slow and steady pace, focusing on:
 - **Dark mode** and additional axolotl skins
 
 ## 📦 Getting Started
-1. Clone this repo: `git clone https://github.com/username/wellnessmate.git`
+1. Clone this repo: `git clone https://github.com/beng262/WellnessMate.git`
 2. Install dependencies: `flutter pub get`
-3. Configure Firebase (see `firebase_options.dart`)
-4. Run: `flutter run`
+3. Run on Android: `flutter run` (iOS needs `flutterfire configure` first; see `docs/releasing.md`)
+4. Check your work: `flutter analyze`, `flutter test`, and the security rules tests in `firestore-tests/`
+
+Running against local Firebase emulators, releasing, signing and deploying the security rules are covered in [`docs/releasing.md`](docs/releasing.md).
 
 ## 🌟 Acknowledgments
 Thanks to the Flutter & Firebase communities for their fantastic tools and docs. Special shout-out to everyone who’s tested early builds and given feedback!

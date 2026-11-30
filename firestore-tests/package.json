@@ -1,0 +1,13 @@
+{
+  "name": "wellnessmate-firestore-rules-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-wellnessmate --config ../firebase.json \"node --test\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "*",
+    "firebase": "*",
+    "firebase-tools": "*"
+  }
+}

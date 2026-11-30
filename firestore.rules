@@ -1,0 +1,74 @@
+rules_version = '2';
+
+// Each person can read and write only their own documents under users/{uid}.
+// Everything else is closed, including the old shared `daily_tasks` and
+// `example_tasks` collections the first version of the app used.
+//
+// Deploy with: firebase deploy --only firestore:rules
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isOwner(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isDayKey(value) {
+      return value is string && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function optionalString(data, field, maxSize) {
+      return !(field in data) || data[field] == null
+          || (data[field] is string && data[field].size() <= maxSize);
+    }
+
+    // Older documents may lack the newer fields, so checks use defaults.
+    function validProfile(data) {
+      return data.get('name', '') is string && data.get('name', '').size() <= 60
+          && optionalString(data, 'petName', 40)
+          && optionalString(data, 'axoMorph', 20)
+          && optionalString(data, 'gender', 20)
+          && (!('birthday' in data) || data.birthday == null || data.birthday is timestamp);
+    }
+
+    function validGoal(data) {
+      return data.title is string && data.title.size() > 0 && data.title.size() <= 120
+          && data.repeatsDaily is bool
+          && isDayKey(data.startDay)
+          && (data.get('completedOn', null) == null || isDayKey(data.completedOn))
+          && data.get('archived', false) is bool;
+    }
+
+    // `done` can be missing: un-ticking on a day with no record yet writes
+    // only the day.
+    function validDay(day, data) {
+      return data.day == day && isDayKey(day)
+          && data.get('done', {}) is map && data.get('done', {}).size() <= 200;
+    }
+
+    function validEntry(data) {
+      return data.text is string && data.text.size() > 0 && data.text.size() <= 6000
+          && data.mood is string && data.mood.size() <= 20
+          && data.date is timestamp;
+    }
+
+    match /users/{uid} {
+      allow read, delete: if isOwner(uid);
+      allow create, update: if isOwner(uid) && validProfile(request.resource.data);
+
+      match /tasks/{goalId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validGoal(request.resource.data);
+      }
+
+      match /days/{day} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validDay(day, request.resource.data);
+      }
+
+      match /diary_entries/{entryId} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && validEntry(request.resource.data);
+      }
+    }
+  }
+}

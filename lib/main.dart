@@ -1,99 +1,57 @@
-import 'package:flutter/material.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'dart:async';
+
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:provider/provider.dart';
-import 'home_page.dart' show WellnessMateHomePage;
-import 'login.dart' show LoginPage;
-import 'login_page.dart' show SimpleLoginPage;
-import 'settings.dart';
-import 'diary_entry.dart';
-import 'firebase_test.dart';
-import 'splash_screen.dart';
-import 'theme_provider.dart';
-import 'theme_selection_page.dart';
-import 'calendar_page.dart';
-import 'create_task_page.dart';
-import 'profile_page.dart';
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-void main() async {
+import 'app.dart';
+import 'core/providers.dart';
+import 'firebase_options.dart';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  
-  try {
-    await Firebase.initializeApp(
-      options: const FirebaseOptions(
-        apiKey: "AIzaSyDKJbg9DhiTKtJXlFTZlBMKWsl9sn-g7Jo",
-        appId: "1:327402994540:android:38bf170fa9663483ac1149",
-        messagingSenderId: "327402994540",
-        projectId: "wellnessmate-b4f8f",
-        storageBucket: "wellnessmate-b4f8f.firebasestorage.app",
-      ),
-    );
-    print('Firebase initialized successfully');
-  } catch (e) {
-    print('Firebase initialization error: $e');
-  }
-  
-  runApp(const MyApp());
+
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await _connectToEmulatorsIfAsked();
+
+  // Crash reports go to Firebase Crashlytics in release builds only.
+  final crashlytics = FirebaseCrashlytics.instance;
+  await crashlytics.setCrashlyticsCollectionEnabled(!kDebugMode);
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    if (!kDebugMode) crashlytics.recordFlutterFatalError(details);
+  };
+  PlatformDispatcher.instance.onError = (error, stack) {
+    if (!kDebugMode) crashlytics.recordError(error, stack, fatal: true);
+    return !kDebugMode;
+  };
+
+  final prefs = await SharedPreferences.getInstance();
+
+  runApp(
+    ProviderScope(
+      overrides: [sharedPreferencesProvider.overrideWithValue(prefs)],
+      child: const WellnessMateApp(),
+    ),
+  );
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (context) => ThemeProvider(),
-      child: Consumer<ThemeProvider>(
-        builder: (context, themeProvider, child) {
-          return MaterialApp(
-            debugShowCheckedModeBanner: false,
-            title: 'WellnessMate',
-            theme: themeProvider.getThemeData(),
-            home: const AuthWrapper(),
-            routes: {
-              '/splash': (context) => const SplashScreen(),
-              '/login': (context) => const LoginPage(),
-              '/login_page': (context) => const SimpleLoginPage(),
-              '/home': (context) => const WellnessMateHomePage(),
-              '/settings': (context) => const SettingsPage(),
-              '/diary_entry': (context) => const DiaryEntryPage(),
-              '/firebase_test': (context) => const FirebaseTestPage(),
-              '/theme_selection': (context) => const ThemeSelectionPage(),
-              '/calendar': (context) => const CalendarPage(),
-              '/create-task': (context) => const CreateTaskPage(),
-              '/profile': (context) => const ProfilePage(),
-            },
-          );
-        },
-      ),
-    );
-  }
-}
-
-class AuthWrapper extends StatelessWidget {
-  const AuthWrapper({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: FirebaseAuth.instance.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(
-              child: CircularProgressIndicator(),
-            ),
-          );
-        }
-        
-        if (snapshot.hasData && snapshot.data != null) {
-          // User is logged in
-          return const WellnessMateHomePage();
-        } else {
-          // User is not logged in
-          return const SplashScreen();
-        }
-      },
-    );
-  }
+/// For local development without touching real accounts:
+///
+///   firebase emulators:start --only auth,firestore
+///   flutter run --dart-define=USE_FIREBASE_EMULATORS=true
+///
+/// Ignored in release builds.
+Future<void> _connectToEmulatorsIfAsked() async {
+  const useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS');
+  if (!useEmulators || kReleaseMode) return;
+  // The Android emulator reaches the computer at 10.0.2.2.
+  final host = defaultTargetPlatform == TargetPlatform.android ? '10.0.2.2' : 'localhost';
+  await FirebaseAuth.instance.useAuthEmulator(host, 9099);
+  FirebaseFirestore.instance.useFirestoreEmulator(host, 8080);
 }

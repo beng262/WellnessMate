@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug builds only: lets the app reach the local Firebase emulators
+         over plain HTTP (see USE_FIREBASE_EMULATORS in lib/main.dart). -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>
