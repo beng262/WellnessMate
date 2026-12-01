@@ -2,7 +2,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/providers.dart';
+import '../../core/axo/axo_outfit.dart';
 import '../auth/auth_repository.dart';
+import '../room/furniture.dart';
+import '../shop/catalog.dart';
 import '../goals/goal.dart';
 import '../goals/goal_repository.dart';
 import 'user_profile.dart';
@@ -45,6 +48,34 @@ class ProfileRepository {
   Future<void> update(String uid, UserProfile profile) {
     return _user(uid).set(profile.toMap(), SetOptions(merge: true));
   }
+
+  /// Adds [item] to what's owned and puts it on (or in the room) straight
+  /// away. Whether it's affordable is checked by the caller.
+  Future<void> buy(String uid, ShopItem item, UserProfile current) {
+    return _user(uid).set({
+      'owned': FieldValue.arrayUnion([item.id]),
+      ..._use(item, current),
+    }, SetOptions(merge: true));
+  }
+
+  /// Wears, places or switches to something already owned.
+  Future<void> use(String uid, ShopItem item, UserProfile current) {
+    return _user(uid).set(_use(item, current), SetOptions(merge: true));
+  }
+
+  Future<void> setOutfit(String uid, AxoOutfit outfit) {
+    return _user(uid).set({'outfit': outfit.toMap()}, SetOptions(merge: true));
+  }
+
+  Future<void> setRoom(String uid, RoomSetup room) {
+    return _user(uid).set({'room': room.toMap()}, SetOptions(merge: true));
+  }
+
+  Map<String, Object?> _use(ShopItem item, UserProfile current) => {
+    if (item.morph != null) 'axoMorph': item.morph!.name,
+    if (item.accessory != null) 'outfit': current.outfit.wearing(item.accessory!).toMap(),
+    if (item.furniture != null) 'room': current.room.placing(item.furniture!).toMap(),
+  };
 
   /// Deletes everything stored for [uid]. Runs before the sign-in account is
   /// removed, while the security rules still let this user write.

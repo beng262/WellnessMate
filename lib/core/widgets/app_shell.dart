@@ -1,25 +1,25 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 
 import '../../features/auth/auth_repository.dart';
 import '../../features/profile/profile_repository.dart';
 import '../../features/profile/user_profile.dart';
 import '../providers.dart';
-import 'axo_avatar.dart';
+import '../axo/axo_morph.dart';
 import 'feedback.dart';
 
-/// The signed-in app: four tabs with a bar along the bottom.
-class AppShell extends ConsumerStatefulWidget {
-  const AppShell({super.key, required this.shell});
+/// Wraps every signed-in screen: rolls the day over when the app comes back
+/// after midnight, and repairs a profile that sign-up didn't finish saving.
+class SignedInScope extends ConsumerStatefulWidget {
+  const SignedInScope({super.key, required this.child});
 
-  final StatefulNavigationShell shell;
+  final Widget child;
 
   @override
-  ConsumerState<AppShell> createState() => _AppShellState();
+  ConsumerState<SignedInScope> createState() => _SignedInScopeState();
 }
 
-class _AppShellState extends ConsumerState<AppShell> {
+class _SignedInScopeState extends ConsumerState<SignedInScope> {
   late final AppLifecycleListener _lifecycle;
 
   /// Accounts whose profile this session has seen, or already tried to repair.
@@ -73,27 +73,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       }
     });
 
-    final shell = widget.shell;
-    return Scaffold(
-      body: shell,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: shell.currentIndex,
-        onDestinationSelected: (index) => shell.goBranch(index, initialLocation: index == shell.currentIndex),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.water_outlined), selectedIcon: Icon(Icons.water), label: 'Today'),
-          NavigationDestination(
-            icon: Icon(Icons.menu_book_outlined),
-            selectedIcon: Icon(Icons.menu_book),
-            label: 'Journal',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'History',
-          ),
-          NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'You'),
-        ],
-      ),
-    );
+    return widget.child;
   }
 }

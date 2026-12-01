@@ -4,12 +4,13 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import '../../core/providers.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
+import '../../core/widgets/wm.dart';
 import 'journal_entry.dart';
 import 'journal_repository.dart';
 
-/// Writes a new entry, or edits one when [entryId] is given.
+/// Writes a new diary entry, or edits one when [entryId] is given.
 class JournalEditorScreen extends ConsumerStatefulWidget {
   const JournalEditorScreen({super.key, this.entryId});
 
@@ -49,7 +50,7 @@ class _JournalEditorScreenState extends ConsumerState<JournalEditorScreen> {
   void _save() {
     final text = _text.text.trim();
     if (text.isEmpty) {
-      showMessage(context, 'Write a few words first.');
+      showMessage(context, 'Please write a few words for your diary entry.');
       return;
     }
     final repo = ref.read(journalRepositoryProvider);
@@ -58,6 +59,7 @@ class _JournalEditorScreenState extends ConsumerState<JournalEditorScreen> {
         : repo.update(JournalEntry(id: _original!.id, text: text, mood: _mood, date: _original!.date));
     write.catchError((Object e, StackTrace stack) => reportError(null, e, stack));
     context.pop();
+    showMessage(context, 'Diary entry saved!');
   }
 
   Future<void> _delete() async {
@@ -82,85 +84,142 @@ class _JournalEditorScreenState extends ConsumerState<JournalEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final wm = context.wm;
+
+    Widget page(Widget child) => Scaffold(
+      backgroundColor: wm.base,
+      body: SafeArea(child: child),
+    );
+
     if (!_isNew && !_loaded) {
       final entry = ref.watch(journalEntryProvider(widget.entryId!));
       switch (entry) {
         case AsyncData(value: final JournalEntry e):
           _load(e);
         case AsyncData():
-          return Scaffold(
-            appBar: AppBar(),
-            body: const ErrorView(message: 'This entry was deleted.'),
-          );
+          return page(const ErrorView(message: 'This entry was deleted.', light: true));
         case AsyncError():
-          return Scaffold(appBar: AppBar(), body: const ErrorView());
+          return page(const ErrorView(light: true));
         default:
-          return Scaffold(
-            appBar: AppBar(),
-            body: const Center(child: CircularProgressIndicator()),
-          );
+          return page(const Center(child: CircularProgressIndicator(color: Colors.white)));
       }
     }
 
-    final text = Theme.of(context).textTheme;
-    final scheme = Theme.of(context).colorScheme;
     final date = _original?.date ?? ref.read(clockProvider)();
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(DateFormat.MMMMEEEEd().format(date)),
-        actions: [
-          if (!_isNew) IconButton(tooltip: 'Delete', icon: const Icon(Icons.delete_outline), onPressed: _delete),
-          TextButton(onPressed: _save, child: const Text('Save')),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: SafeArea(
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+    final heading = wmText(18, wm.base, bold: true);
+
+    return page(
+      Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
           children: [
-            Text('How did today feel?', style: text.titleMedium),
-            const SizedBox(height: 12),
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                for (final mood in Mood.values)
-                  Semantics(
-                    button: true,
-                    selected: _mood == mood,
-                    label: mood.label,
-                    excludeSemantics: true,
-                    child: GestureDetector(
-                      onTap: () => setState(() => _mood = mood),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: _mood == mood ? context.pond.water : Colors.transparent,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                            color: _mood == mood ? scheme.primary : scheme.outlineVariant,
-                            width: 2,
-                          ),
-                        ),
-                        child: Image.asset(mood.asset, width: 44, height: 44),
-                      ),
-                    ),
+                IconButton(
+                  tooltip: 'Back',
+                  onPressed: () => context.pop(),
+                  icon: const Icon(Icons.arrow_back, color: Colors.white, size: 30),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    _isNew ? 'New Diary Entry' : DateFormat('EEEE d MMMM').format(date),
+                    style: wmText(24, Colors.white, bold: true),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (!_isNew)
+                  IconButton(
+                    tooltip: 'Delete',
+                    onPressed: _delete,
+                    icon: const Icon(Icons.delete_outline, color: Colors.white),
                   ),
               ],
             ),
-            const SizedBox(height: 6),
-            Center(
-              child: Text(_mood.label, style: text.labelLarge?.copyWith(color: scheme.onSurfaceVariant)),
+            const SizedBox(height: 20),
+            WhiteBox(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('How are you feeling?', style: heading),
+                  const SizedBox(height: 15),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      for (final mood in Mood.values)
+                        Semantics(
+                          button: true,
+                          selected: _mood == mood,
+                          label: mood.label,
+                          excludeSemantics: true,
+                          child: GestureDetector(
+                            onTap: () => setState(() => _mood = mood),
+                            child: AnimatedContainer(
+                              duration: const Duration(milliseconds: 180),
+                              padding: const EdgeInsets.all(8),
+                              decoration: BoxDecoration(
+                                color: _mood == mood ? wm.light : Colors.transparent,
+                                borderRadius: BorderRadius.circular(15),
+                                border: Border.all(
+                                  color: _mood == mood ? wm.base : Colors.grey.shade300,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Image.asset(mood.asset, width: 40, height: 40),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Center(child: Text(_mood.label, style: wmText(15, wm.text))),
+                ],
+              ),
             ),
             const SizedBox(height: 20),
-            TextField(
-              controller: _text,
-              autofocus: _isNew,
-              minLines: 8,
-              maxLines: null,
-              maxLength: JournalEntry.maxLength,
-              textCapitalization: TextCapitalization.sentences,
-              decoration: const InputDecoration(hintText: 'What happened today? What helped?'),
+            Expanded(
+              child: WhiteBox(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Write about your day:', style: heading),
+                    const SizedBox(height: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: _text,
+                        autofocus: _isNew,
+                        maxLines: null,
+                        expands: true,
+                        maxLength: JournalEntry.maxLength,
+                        textAlignVertical: TextAlignVertical.top,
+                        textCapitalization: TextCapitalization.sentences,
+                        style: wmText(16, const Color(0xDD000000)),
+                        decoration: const InputDecoration(
+                          hintText: 'Tell me about your day...',
+                          hintStyle: TextStyle(color: Colors.grey, fontSize: 16),
+                          border: InputBorder.none,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _save,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: wm.light,
+                  foregroundColor: wm.base,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(15)),
+                ),
+                child: const Text('Save Entry'),
+              ),
             ),
           ],
         ),

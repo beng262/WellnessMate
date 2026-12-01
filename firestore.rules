@@ -27,7 +27,11 @@ service cloud.firestore {
           && optionalString(data, 'petName', 40)
           && optionalString(data, 'axoMorph', 20)
           && optionalString(data, 'gender', 20)
-          && (!('birthday' in data) || data.birthday == null || data.birthday is timestamp);
+          && (!('birthday' in data) || data.birthday == null || data.birthday is timestamp)
+          // Shop purchases, what the axolotl wears and what's in its room.
+          && (!('owned' in data) || (data.owned is list && data.owned.size() <= 100))
+          && (!('outfit' in data) || (data.outfit is map && data.outfit.size() <= 6))
+          && (!('room' in data) || (data.room is map && data.room.size() <= 8));
     }
 
     function validGoal(data) {

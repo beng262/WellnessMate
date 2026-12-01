@@ -25,7 +25,7 @@ const goalSuggestions = [
   'Eat a piece of fruit',
   'Tidy one small corner',
   'Go to bed before midnight',
-  'Write one line in the journal',
+  'Write one line in your diary',
   'Take your medication',
 ];
 
@@ -49,6 +49,11 @@ class GoalRepository {
 
   Stream<DayRecord> watchDay(String day) {
     return _days.doc(day).snapshots().map((doc) => DayRecord.fromMap(day, doc.data()));
+  }
+
+  /// Every day record. A year is a few hundred small documents.
+  Stream<List<DayRecord>> watchAllDays() {
+    return _days.snapshots().map((snap) => [for (final doc in snap.docs) DayRecord.fromMap(doc.id, doc.data())]);
   }
 
   /// Day records from [fromDay] to [toDay], both included.
@@ -127,21 +132,9 @@ final todayGoalsProvider = Provider<AsyncValue<List<DayGoal>>>((ref) {
   };
 });
 
-/// How far back the streak looks. Longer streaks show as this number until
-/// streaks move to a stored counter.
-const streakWindowDays = 400;
-
-final streakProvider = StreamProvider<int>((ref) {
-  final today = ref.watch(todayProvider);
-  return ref
-      .watch(goalRepositoryProvider)
-      .watchDays(fromDay: shiftDay(today, -streakWindowDays), toDay: today)
-      .map(
-        (days) => currentStreak({
-          for (final d in days)
-            if (d.isActive) d.day,
-        }, today),
-      );
+/// Every day with a record, for the streak, the axolotl's stats and drops.
+final allDaysProvider = StreamProvider<List<DayRecord>>((ref) {
+  return ref.watch(goalRepositoryProvider).watchAllDays();
 });
 
 /// Day records for one month, keyed by day. The argument is any day in the month.
@@ -153,4 +146,44 @@ final monthRecordsProvider = StreamProvider.family<Map<String, DayRecord>, Strin
       .watch(goalRepositoryProvider)
       .watchDays(fromDay: first, toDay: last)
       .map((days) => {for (final d in days) d.day: d});
+});
+
+/// What the profile shows about you and your axolotl.
+class PetStats {
+  const PetStats({required this.streak, required this.goalsDone, required this.activeDays});
+
+  final int streak;
+
+  /// Goals finished, all time.
+  final int goalsDone;
+
+  /// Days with at least one goal finished.
+  final int activeDays;
+
+  /// The axolotl grows a millimetre for every goal finished, from 2 cm up to
+  /// a grown-up 30 cm.
+  double get heightCm => (2 + goalsDone * 0.1).clamp(2, 30).toDouble();
+
+  String get friendship => switch (activeDays) {
+    0 => 'Just met',
+    < 3 => 'New friends',
+    < 10 => 'Pals',
+    < 30 => 'Good friends',
+    _ => 'Best friends',
+  };
+}
+
+final petStatsProvider = Provider<AsyncValue<PetStats>>((ref) {
+  final today = ref.watch(todayProvider);
+  return ref.watch(allDaysProvider).whenData((days) {
+    final active = {
+      for (final d in days)
+        if (d.isActive) d.day,
+    };
+    return PetStats(
+      streak: currentStreak(active, today),
+      goalsDone: days.fold(0, (total, d) => total + d.done.length),
+      activeDays: active.length,
+    );
+  });
 });

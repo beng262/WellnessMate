@@ -1,6 +1,6 @@
 import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wellnessmate/core/widgets/axo_avatar.dart';
+import 'package:wellnessmate/core/axo/axo_morph.dart';
 import 'package:wellnessmate/features/goals/goal.dart';
 import 'package:wellnessmate/features/goals/goal_repository.dart';
 import 'package:wellnessmate/features/journal/journal_entry.dart';

@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-import '../../core/widgets/axo_avatar.dart';
+import '../../core/axo/axo_morph.dart';
+import '../../core/axo/axo_outfit.dart';
+import '../room/furniture.dart';
 
 /// Stored at `users/{uid}`.
 class UserProfile {
@@ -11,6 +13,9 @@ class UserProfile {
     this.birthday,
     this.gender,
     this.createdAt,
+    this.outfit = AxoOutfit.none,
+    this.room = RoomSetup.starter,
+    this.owned = const {},
   });
 
   static const defaultPetName = 'Axo';
@@ -24,6 +29,14 @@ class UserProfile {
   final String? gender;
   final DateTime? createdAt;
 
+  /// What the axolotl is wearing and what's in its room.
+  final AxoOutfit outfit;
+  final RoomSetup room;
+
+  /// Ids of things bought in the shop. Written only by
+  /// `ProfileRepository.buy`, never by [toMap].
+  final Set<String> owned;
+
   factory UserProfile.fromMap(Map<String, dynamic> data) {
     return UserProfile(
       name: (data['name'] as String?)?.trim() ?? '',
@@ -35,10 +48,15 @@ class UserProfile {
       birthday: _date(data['birthday']),
       gender: (data['gender'] as String?)?.isNotEmpty == true ? data['gender'] as String : null,
       createdAt: _date(data['createdAt']),
+      outfit: AxoOutfit.fromMap(data['outfit']),
+      room: RoomSetup.fromMap(data['room']),
+      owned: {...?(data['owned'] as List?)?.whereType<String>()},
     );
   }
 
-  /// Fields this version writes. `createdAt` is set once by the repository.
+  /// The name, pet and personal fields. `createdAt` is set once by the
+  /// repository; the outfit, room and purchases have their own writes so a
+  /// rename can never undo a purchase made on another device.
   Map<String, dynamic> toMap() => {
     'name': name,
     'petName': petName,
@@ -47,7 +65,7 @@ class UserProfile {
     'gender': gender,
   };
 
-  UserProfile copyWith({String? name, String? petName, AxoMorph? morph}) {
+  UserProfile copyWith({String? name, String? petName, AxoMorph? morph, AxoOutfit? outfit, RoomSetup? room}) {
     return UserProfile(
       name: name ?? this.name,
       petName: petName ?? this.petName,
@@ -55,6 +73,9 @@ class UserProfile {
       birthday: birthday,
       gender: gender,
       createdAt: createdAt,
+      outfit: outfit ?? this.outfit,
+      room: room ?? this.room,
+      owned: owned,
     );
   }
 

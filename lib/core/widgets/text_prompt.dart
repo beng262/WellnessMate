@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/wm_palette.dart';
+
 /// Asks for one line of text. Returns the trimmed text, or null if cancelled
 /// or left empty.
 ///
@@ -91,7 +93,13 @@ class _TextPromptDialogState extends State<_TextPromptDialog> {
             keyboardType: widget.keyboardType,
             textCapitalization: widget.capitalization,
             autofillHints: widget.autofillHints,
-            decoration: InputDecoration(labelText: widget.label),
+            decoration: InputDecoration(
+              labelText: widget.label,
+              filled: true,
+              fillColor: context.wm.foam,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(20), borderSide: BorderSide.none),
+            ),
             onSubmitted: (_) => _submit(),
           ),
         ],

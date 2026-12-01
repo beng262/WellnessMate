@@ -1,6 +1,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:wellnessmate/core/widgets/axo_avatar.dart';
+import 'package:wellnessmate/core/axo/axo_morph.dart';
+import 'package:wellnessmate/core/axo/axo_outfit.dart';
+import 'package:wellnessmate/features/room/furniture.dart';
 import 'package:wellnessmate/features/goals/goal.dart';
 import 'package:wellnessmate/features/journal/journal_entry.dart';
 import 'package:wellnessmate/features/profile/user_profile.dart';
@@ -89,10 +91,50 @@ void main() {
     });
   });
 
-  test('every morph fills in all colour placeholders', () {
-    for (final morph in AxoMorph.values) {
-      expect(morph.svg, isNot(contains('{')), reason: morph.name);
-    }
+  test('unknown morphs fall back to Mist, and the first five are free', () {
     expect(AxoMorph.fromStored('nonsense'), AxoMorph.mist);
+    expect(AxoMorph.starters, [AxoMorph.mist, AxoMorph.blossom, AxoMorph.sunny, AxoMorph.lilac, AxoMorph.moss]);
+  });
+
+  group('profile extras', () {
+    test('old profiles get no outfit, the starter room and nothing bought', () {
+      final p = UserProfile.fromMap({'name': 'B'});
+      expect(p.outfit, AxoOutfit.none);
+      expect(p.room, RoomSetup.starter);
+      expect(p.owned, isEmpty);
+    });
+
+    test('outfit, room and purchases are read back', () {
+      final p = UserProfile.fromMap({
+        'name': 'B',
+        'outfit': {'head': 'bow', 'face': null, 'neck': 'scarf'},
+        'room': {'seat': 'beanBag', 'floor': null, 'wall': 'clock'},
+        'owned': ['wear:bow', 'wear:scarf', 42],
+      });
+      expect(p.outfit[AxoSlot.head], Accessory.bow);
+      expect(p.outfit[AxoSlot.face], isNull);
+      expect(p.outfit[AxoSlot.neck], Accessory.scarf);
+      expect(p.room[RoomSlot.seat], Furniture.beanBag);
+      expect(p.room[RoomSlot.floor], isNull, reason: 'cleared on purpose');
+      expect(p.room[RoomSlot.wall], Furniture.clock);
+      expect(p.room[RoomSlot.rug], isNull);
+      expect(p.owned, {'wear:bow', 'wear:scarf'});
+    });
+
+    test('items in the wrong place, or unknown, are ignored', () {
+      final outfit = AxoOutfit.fromMap({'head': 'scarf', 'face': 'nope'});
+      expect(outfit.isEmpty, isTrue);
+      final room = RoomSetup.fromMap({'seat': 'clock'});
+      expect(room[RoomSlot.seat], isNull);
+    });
+
+    test('outfits and rooms survive a round trip', () {
+      final outfit = AxoOutfit.none.wearing(Accessory.crown).wearing(Accessory.sunglasses);
+      expect(AxoOutfit.fromMap(outfit.toMap()), outfit);
+      expect(outfit.wearing(Accessory.bow)[AxoSlot.head], Accessory.bow);
+      expect(outfit.without(AxoSlot.face)[AxoSlot.face], isNull);
+      final room = RoomSetup.starter.placing(Furniture.clock).clearing(RoomSlot.floor);
+      expect(RoomSetup.fromMap(room.toMap()), room);
+    });
   });
 }

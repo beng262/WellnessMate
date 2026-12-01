@@ -9,6 +9,7 @@ import {
 } from '@firebase/rules-unit-testing';
 import {
   Timestamp,
+  arrayUnion,
   deleteDoc,
   deleteField,
   doc,
@@ -67,6 +68,26 @@ describe('profile', () => {
   test('silly values are refused', async () => {
     await assertFails(setDoc(doc(db(me), 'users', me), { ...profile, name: 'x'.repeat(200) }));
     await assertFails(setDoc(doc(db(me), 'users', me), { ...profile, birthday: 'yesterday' }));
+  });
+
+  test('shop purchases, the outfit and the room save, within limits', async () => {
+    const mine = doc(db(me), 'users', me);
+    await assertSucceeds(setDoc(mine, profile));
+    await assertSucceeds(
+      setDoc(
+        mine,
+        {
+          owned: arrayUnion('wear:bow'),
+          outfit: { head: 'bow', face: null, neck: null },
+          room: { seat: 'eggChair', floor: 'rock', wall: null, rug: null },
+        },
+        { merge: true },
+      ),
+    );
+    await assertFails(setDoc(mine, { owned: 'wear:bow' }, { merge: true }));
+    await assertFails(setDoc(mine, { owned: Array.from({ length: 101 }, (_, i) => `wear:${i}`) }, { merge: true }));
+    await assertFails(setDoc(mine, { outfit: 'bow' }, { merge: true }));
+    await assertFails(setDoc(mine, { room: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 } }, { merge: true }));
   });
 });
 

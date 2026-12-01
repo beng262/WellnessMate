@@ -8,7 +8,7 @@ void main() {
     String? result = 'unset';
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(),
+        theme: AppTheme.build(),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async => result = await showTextPrompt(context, title: 'Rename goal', initial: 'Walk'),
@@ -34,7 +34,7 @@ void main() {
     final results = <String?>[];
     await tester.pumpWidget(
       MaterialApp(
-        theme: AppTheme.light(),
+        theme: AppTheme.build(),
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async => results.add(await showTextPrompt(context, title: 'Name')),

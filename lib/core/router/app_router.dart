@@ -6,11 +6,16 @@ import '../../features/auth/auth_repository.dart';
 import '../../features/auth/onboarding_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
-import '../../features/goals/history_screen.dart';
+import '../../features/goals/add_goal_screen.dart';
+import '../../features/goals/calendar_screen.dart';
 import '../../features/goals/today_screen.dart';
 import '../../features/journal/journal_editor_screen.dart';
-import '../../features/journal/journal_screen.dart';
-import '../../features/settings/settings_screen.dart';
+import '../../features/profile/profile_screen.dart';
+import '../../features/settings/account_screen.dart';
+import '../../features/settings/pet_screen.dart';
+import '../../features/settings/theme_screen.dart';
+import '../../features/shop/catalog.dart';
+import '../../features/shop/shop_screen.dart';
 import '../widgets/app_shell.dart';
 import '../widgets/splash_view.dart';
 
@@ -20,10 +25,15 @@ abstract final class Routes {
   static const signIn = '/sign-in';
   static const onboarding = '/onboarding';
   static const today = '/today';
-  static const journal = '/journal';
-  static const history = '/history';
-  static const settings = '/settings';
+  static const calendar = '/calendar';
+  static const profile = '/profile';
+  static const newGoal = '/goal/new';
+  static const pet = '/pet';
+  static const theme = '/theme';
+  static const account = '/account';
   static const newEntry = '/entry/new';
+  static const shop = '/shop';
+  static String shopTab(ShopTab tab) => '/shop?tab=${tab.name}';
   static String entry(String id) => '/entry/$id';
 }
 
@@ -66,33 +76,28 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.welcome, builder: (context, state) => const WelcomeScreen()),
       GoRoute(path: Routes.signIn, builder: (context, state) => const SignInScreen()),
       GoRoute(path: Routes.onboarding, builder: (context, state) => const OnboardingScreen()),
-      GoRoute(path: Routes.newEntry, builder: (context, state) => const JournalEditorScreen()),
-      GoRoute(
-        path: '/entry/:id',
-        builder: (context, state) => JournalEditorScreen(entryId: state.pathParameters['id']),
-      ),
-      StatefulShellRoute.indexedStack(
-        builder: (context, state, shell) => AppShell(shell: shell),
-        branches: [
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: Routes.today, builder: (context, state) => const TodayScreen()),
-            ],
+      // Everything after signing in. The home screen is the root; the rest
+      // open on top of it so back always leads home.
+      ShellRoute(
+        builder: (context, state, child) => SignedInScope(child: child),
+        routes: [
+          GoRoute(path: Routes.today, builder: (context, state) => const TodayScreen()),
+          GoRoute(path: Routes.calendar, builder: (context, state) => const CalendarScreen()),
+          GoRoute(path: Routes.profile, builder: (context, state) => const ProfileScreen()),
+          GoRoute(path: Routes.newGoal, builder: (context, state) => const AddGoalScreen()),
+          GoRoute(path: Routes.pet, builder: (context, state) => const PetScreen()),
+          GoRoute(path: Routes.theme, builder: (context, state) => const ThemeScreen()),
+          GoRoute(path: Routes.account, builder: (context, state) => const AccountScreen()),
+          GoRoute(path: Routes.newEntry, builder: (context, state) => const JournalEditorScreen()),
+          GoRoute(
+            path: Routes.shop,
+            builder: (context, state) => ShopScreen(
+              initialTab: ShopTab.values.asNameMap()[state.uri.queryParameters['tab']] ?? ShopTab.colours,
+            ),
           ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: Routes.journal, builder: (context, state) => const JournalScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: Routes.history, builder: (context, state) => const HistoryScreen()),
-            ],
-          ),
-          StatefulShellBranch(
-            routes: [
-              GoRoute(path: Routes.settings, builder: (context, state) => const SettingsScreen()),
-            ],
+          GoRoute(
+            path: '/entry/:id',
+            builder: (context, state) => JournalEditorScreen(entryId: state.pathParameters['id']),
           ),
         ],
       ),

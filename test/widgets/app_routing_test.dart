@@ -7,7 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wellnessmate/app.dart';
 import 'package:wellnessmate/core/providers.dart';
-import 'package:wellnessmate/core/widgets/axo_avatar.dart';
+import 'package:wellnessmate/core/axo/axo_morph.dart';
 import 'package:wellnessmate/features/auth/auth_repository.dart';
 import 'package:wellnessmate/features/profile/profile_repository.dart';
 import 'package:wellnessmate/features/profile/user_profile.dart';
@@ -63,7 +63,7 @@ void main() {
     }
   }
 
-  testWidgets('signing in shows Today, signing out goes back to Welcome', (tester) async {
+  testWidgets('signing in shows home, signing out goes back to Welcome', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final prefs = await SharedPreferences.getInstance();
     final db = FakeFirebaseFirestore();
@@ -86,15 +86,15 @@ void main() {
       ),
     );
     await settle(tester);
-    expect(find.text('Good morning, Bengi'), findsOneWidget);
+    expect(find.text('Good morning, Bengi!'), findsOneWidget);
 
     await auth.signOut();
     await settle(tester);
-    expect(find.text('Get started'), findsOneWidget);
-    expect(find.text('Good morning, Bengi'), findsNothing);
+    expect(find.text('Get Started'), findsOneWidget);
+    expect(find.text('Good morning, Bengi!'), findsNothing);
 
     auth.emit(_FakeUser(uid));
     await settle(tester);
-    expect(find.text('Good morning, Bengi'), findsOneWidget);
+    expect(find.text('Good morning, Bengi!'), findsOneWidget);
   });
 }
