@@ -514,7 +514,8 @@ class _InputPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = TextStyle(
       fontFamily: AppTheme.font,
-      fontSize: 24,
+      fontSize: 22,
+      fontWeight: FontWeight.w800,
       foreground: Paint()..shader = inputTextGradient.createShader(const Rect.fromLTWH(0, 0, 260, 40)),
     );
     return Container(
@@ -648,7 +649,8 @@ class _DateBoxState extends State<_DateBox> {
   Widget build(BuildContext context) {
     final style = TextStyle(
       fontFamily: AppTheme.font,
-      fontSize: 24,
+      fontSize: 22,
+      fontWeight: FontWeight.w800,
       foreground: Paint()..shader = inputTextGradient.createShader(const Rect.fromLTWH(0, 0, 90, 40)),
     );
     return Semantics(

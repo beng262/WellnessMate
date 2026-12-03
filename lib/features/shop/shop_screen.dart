@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../core/axo/axo_morph.dart';
 import '../../core/axo/axo_outfit.dart';
+import '../../core/axo/axo_painter.dart';
 import '../../core/axo/living_axo.dart';
 import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
@@ -236,6 +237,7 @@ class _Stage extends StatelessWidget {
                   child: Stack(
                     alignment: Alignment.center,
                     children: [
+                      Positioned.fill(child: CustomPaint(painter: _StageBackdrop(wm))),
                       Positioned(
                         bottom: height * 0.06,
                         child: Container(
@@ -265,6 +267,42 @@ class _Stage extends StatelessWidget {
     );
   }
 }
+
+/// Soft stripes and a few sparkles behind the dressing-up stage.
+class _StageBackdrop extends CustomPainter {
+  _StageBackdrop(this.wm);
+
+  final WmPalette wm;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stripe = Paint()..color = Colors.white.withValues(alpha: 0.22);
+    for (var x = 0.0; x < size.width; x += 30) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, 13, size.height), stripe);
+    }
+    for (final (dx, dy, r, color) in const [
+      (0.14, 0.2, 7.0, Color(0xFFFFD45C)),
+      (0.85, 0.16, 9.0, Color(0xFFFF9EC4)),
+      (0.9, 0.55, 6.0, Color(0xFFB4A8FA)),
+      (0.1, 0.62, 8.0, Color(0xFF8ED7B7)),
+      (0.24, 0.42, 4.5, Color(0xFFFF9EC4)),
+      (0.74, 0.36, 4.5, Color(0xFFFFD45C)),
+    ]) {
+      sparkle(canvas, Offset(size.width * dx, size.height * dy), r, color.withValues(alpha: 0.9));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_StageBackdrop old) => old.wm != wm;
+}
+
+const _tabIcons = {
+  ShopTab.colours: Icons.palette_rounded,
+  ShopTab.hats: Icons.auto_awesome_rounded,
+  ShopTab.glasses: Icons.visibility_rounded,
+  ShopTab.neckwear: Icons.checkroom_rounded,
+  ShopTab.room: Icons.chair_rounded,
+};
 
 class _Tabs extends StatelessWidget {
   const _Tabs({required this.selected, required this.onSelect});
@@ -299,7 +337,14 @@ class _Tabs extends StatelessWidget {
                       color: tab == selected ? wm.deep : Colors.white,
                       borderRadius: BorderRadius.circular(20),
                     ),
-                    child: Text(tab.label, style: wmText(15, tab == selected ? Colors.white : wm.text)),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(_tabIcons[tab], size: 17, color: tab == selected ? Colors.white : wm.text),
+                        const SizedBox(width: 5),
+                        Text(tab.label, style: wmText(15, tab == selected ? Colors.white : wm.text)),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -348,15 +393,48 @@ class _ItemCard extends StatelessWidget {
             border: Border.all(color: selected ? wm.deep : Colors.transparent, width: 2.5),
             boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.07), blurRadius: 6, offset: const Offset(0, 2))],
           ),
-          padding: const EdgeInsets.fromLTRB(6, 8, 6, 8),
+          padding: const EdgeInsets.fromLTRB(6, 6, 6, 8),
           child: Column(
             children: [
               Expanded(
-                child: Center(
-                  child: _ItemPicture(item: item, profile: profile),
+                child: Stack(
+                  children: [
+                    // A soft spotlight behind each item.
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(14),
+                          gradient: RadialGradient(
+                            colors: [wm.foam, wm.light.withValues(alpha: 0.55)],
+                            radius: 0.8,
+                          ),
+                        ),
+                      ),
+                    ),
+                    Positioned.fill(
+                      child: Center(
+                        child: _ItemPicture(item: item, profile: profile),
+                      ),
+                    ),
+                    if (owned)
+                      Positioned(
+                        top: 4,
+                        right: 4,
+                        child: Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            color: inUse ? wm.deep : const Color(0xFF2FBF98),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: Colors.white, width: 2),
+                          ),
+                          child: Icon(inUse ? Icons.star_rounded : Icons.check_rounded, size: 11, color: Colors.white),
+                        ),
+                      ),
+                  ],
                 ),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 5),
               Text(
                 item.name,
                 maxLines: 1,
@@ -367,13 +445,17 @@ class _ItemCard extends StatelessWidget {
               if (status != null)
                 Text(status, style: wmText(12, inUse ? wm.deep : wm.pale, bold: inUse))
               else
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('${item.price}', style: wmText(13, wm.tint(const Color(0xFF0054A3)))),
-                    const SizedBox(width: 3),
-                    VectorIcon(WmIcon.drop, size: 13, color: wm.tint(const Color(0xFF2595FF))),
-                  ],
+                Container(
+                  padding: const EdgeInsets.fromLTRB(8, 1, 6, 1),
+                  decoration: BoxDecoration(color: wm.foam, borderRadius: BorderRadius.circular(9)),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('${item.price}', style: wmText(13, wm.tint(const Color(0xFF0054A3)), bold: true)),
+                      const SizedBox(width: 3),
+                      VectorIcon(WmIcon.drop, size: 12, color: wm.tint(const Color(0xFF2595FF))),
+                    ],
+                  ),
                 ),
             ],
           ),

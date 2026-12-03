@@ -133,8 +133,8 @@ class _PetCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final wm = context.wm;
     final p = profile;
-    final label = wmText(14, wm.sky);
-    final value = wmText(14, wm.deep);
+    final label = wmText(13, wm.sky);
+    final value = wmText(13, wm.deep, bold: true);
 
     Widget tab(double left, double top, double w, double h, Color color) => Positioned(
       left: left,
@@ -146,17 +146,30 @@ class _PetCard extends StatelessWidget {
       ),
     );
 
-    Widget fact(String name, String text) => Padding(
-      padding: const EdgeInsets.only(bottom: 6),
-      child: Text.rich(
-        TextSpan(
-          children: [
-            TextSpan(text: '$name ', style: label),
-            TextSpan(text: text, style: value),
-          ],
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+    Widget fact(IconData icon, Color tint, String name, String text) => Padding(
+      padding: const EdgeInsets.only(bottom: 5),
+      child: Row(
+        children: [
+          Container(
+            width: 18,
+            height: 18,
+            decoration: BoxDecoration(color: tint.withValues(alpha: 0.15), shape: BoxShape.circle),
+            child: Icon(icon, size: 11, color: tint),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text.rich(
+              TextSpan(
+                children: [
+                  TextSpan(text: '$name ', style: label),
+                  TextSpan(text: text, style: value),
+                ],
+              ),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
       ),
     );
 
@@ -196,18 +209,33 @@ class _PetCard extends StatelessWidget {
             ),
           ),
           Positioned(
-            left: 20,
-            top: 112,
-            width: 150,
+            left: 18,
+            top: 104,
+            width: 156,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                fact('Age:', petAge(p.createdAt, now)),
-                fact('Friendship:', stats?.friendship ?? '...'),
-                fact('Human:', p.name),
-                fact('Height:', stats == null ? '...' : _height(stats!.heightCm)),
-                fact('Goals done:', stats == null ? '...' : '${stats!.goalsDone}'),
-                fact('Wearing:', p.outfit.isEmpty ? 'Nothing yet' : p.outfit.items.map((a) => a.label).join(', ')),
+                fact(Icons.cake_rounded, const Color(0xFFFF8A5B), 'Age:', petAge(p.createdAt, now)),
+                fact(Icons.favorite_rounded, const Color(0xFFFF6FA0), 'Bond:', stats?.friendship ?? '...'),
+                fact(Icons.person_rounded, const Color(0xFF8B7CF6), 'Human:', p.name),
+                fact(
+                  Icons.straighten_rounded,
+                  const Color(0xFF2FBF98),
+                  'Height:',
+                  stats == null ? '...' : _height(stats!.heightCm),
+                ),
+                fact(
+                  Icons.check_circle_rounded,
+                  const Color(0xFF3D9BFF),
+                  'Goals done:',
+                  stats == null ? '...' : '${stats!.goalsDone}',
+                ),
+                fact(
+                  Icons.checkroom_rounded,
+                  const Color(0xFFF5A524),
+                  'Wearing:',
+                  p.outfit.isEmpty ? 'Nothing yet' : p.outfit.items.map((a) => a.label).join(', '),
+                ),
               ],
             ),
           ),
@@ -269,7 +297,7 @@ class _StreakBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Row(
           children: [
-            Image.asset('images/lightning.png', width: 34, height: 34),
+            const Icon(Icons.local_fire_department_rounded, size: 32, color: Color(0xFFFF8A3D)),
             const SizedBox(width: 6),
             Text('$streak', style: wmText(24, wm.ink)),
             const SizedBox(width: 8),
@@ -326,7 +354,7 @@ class _DiaryCard extends StatelessWidget {
     } else if (failed) {
       message = "Couldn't load your diary. Check your connection.";
     } else if (entry == null) {
-      message = 'No diary entries yet.\nTap + below to write about your day.';
+      message = 'No diary entries yet.\nTap + below to write about your day. Your axolotl loves a good story.';
     } else {
       message = entry.text;
     }

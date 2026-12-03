@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -15,6 +16,7 @@ import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  LicenseRegistry.addLicense(_fontLicences);
 
   await Firebase.initializeApp(options: _firebaseOptions());
   await _connectToEmulatorsIfAsked();
@@ -39,6 +41,13 @@ Future<void> main() async {
       child: const WellnessMateApp(),
     ),
   );
+}
+
+/// The two bundled fonts ask for their licence to travel with them.
+Stream<LicenseEntry> _fontLicences() async* {
+  for (final font in const ['Fredoka', 'Nunito']) {
+    yield LicenseEntryWithLineBreaks([font], await rootBundle.loadString('fonts/$font-OFL.txt'));
+  }
 }
 
 /// For local development without touching real accounts:

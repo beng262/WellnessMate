@@ -8,6 +8,7 @@ import '../../core/widgets/feedback.dart';
 import '../../core/widgets/text_prompt.dart';
 import '../../core/widgets/wm.dart';
 import 'goal.dart';
+import 'goal_look.dart';
 import 'goal_repository.dart';
 
 /// Suggestions someone has dismissed with the little cross. Kept on the device.
@@ -191,7 +192,9 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                       padding: const EdgeInsets.symmetric(vertical: 5),
                       child: Material(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
+                        elevation: 2,
+                        shadowColor: wm.deep.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(24),
                         child: InkWell(
                           borderRadius: BorderRadius.circular(20),
                           onTap: () => setState(() {
@@ -199,11 +202,26 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                             _title.selection = TextSelection.collapsed(offset: text.length);
                           }),
                           child: SizedBox(
-                            height: 44,
+                            height: 52,
                             child: Row(
                               children: [
-                                const SizedBox(width: 14),
-                                Expanded(child: Text(text, style: wmText(15, wm.text, bold: true))),
+                                const SizedBox(width: 8),
+                                Builder(
+                                  builder: (context) {
+                                    final look = goalLook(text);
+                                    return Container(
+                                      width: 34,
+                                      height: 34,
+                                      decoration: BoxDecoration(
+                                        color: look.color.withValues(alpha: 0.14),
+                                        shape: BoxShape.circle,
+                                      ),
+                                      child: Icon(look.icon, size: 19, color: look.color),
+                                    );
+                                  },
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(child: Text(text, style: wmText(15, wm.ink, bold: true))),
                                 ImageButton(
                                   asset: 'images/exit1.png',
                                   label: 'Hide "$text"',

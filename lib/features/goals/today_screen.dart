@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 
 import '../../core/axo/axo_morph.dart';
 import '../../core/axo/axo_outfit.dart';
@@ -25,6 +26,7 @@ import '../settings/settings_drawer.dart';
 import '../shop/catalog.dart';
 import 'add_goal_screen.dart';
 import 'goal.dart';
+import 'goal_look.dart';
 import 'goal_logic.dart';
 import 'goal_repository.dart';
 
@@ -240,7 +242,8 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       doneCount: doneCount,
                       total: items.length,
                       petName: petName,
-                      bottomPadding: barBottom + 76,
+                      now: now,
+                      bottomPadding: barBottom + 92,
                       onComplete: (item) => _complete(item, items),
                       onRename: (item) => _rename(item.goal),
                       onDelete: (item) => _delete(item.goal),
@@ -267,10 +270,19 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                 Positioned(
                   top: media.padding.top + 8,
                   right: 12,
-                  child: _DropsPill(
-                    drops: ref.watch(dropsProvider),
-                    hint: !ref.watch(shopVisitedProvider),
-                    onTap: () => _open(Routes.shop),
+                  child: Row(
+                    children: [
+                      _StreakChip(
+                        days: ref.watch(petStatsProvider).value?.streak,
+                        onTap: () => _open(Routes.profile),
+                      ),
+                      const SizedBox(width: 8),
+                      _DropsPill(
+                        drops: ref.watch(dropsProvider),
+                        hint: !ref.watch(shopVisitedProvider),
+                        onTap: () => _open(Routes.shop),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -343,6 +355,48 @@ class _TapIcon extends StatelessWidget {
           onTap: onTap,
           radius: 26,
           child: SizedBox(width: 48, height: 48, child: Center(child: child)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Days in a row with a goal done, next to the drops.
+class _StreakChip extends StatelessWidget {
+  const _StreakChip({required this.days, required this.onTap});
+
+  final int? days;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.wm;
+    final d = days ?? 0;
+    return Semantics(
+      button: true,
+      label: '$d day streak',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 34,
+          padding: const EdgeInsets.only(left: 8, right: 12),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(17),
+            boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.12), blurRadius: 8, offset: const Offset(0, 2))],
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.local_fire_department_rounded,
+                size: 20,
+                color: d > 0 ? const Color(0xFFFF8A3D) : wm.mist,
+              ),
+              const SizedBox(width: 3),
+              Text('$d', style: wmText(16, d > 0 ? const Color(0xFFE86A1F) : wm.pale, bold: true)),
+            ],
+          ),
         ),
       ),
     );
@@ -524,6 +578,7 @@ class _Goals extends StatelessWidget {
     required this.doneCount,
     required this.total,
     required this.petName,
+    required this.now,
     required this.bottomPadding,
     required this.onComplete,
     required this.onRename,
@@ -534,6 +589,7 @@ class _Goals extends StatelessWidget {
   final int doneCount;
   final int total;
   final String petName;
+  final DateTime now;
   final double bottomPadding;
   final ValueChanged<DayGoal> onComplete;
   final ValueChanged<DayGoal> onRename;
@@ -546,13 +602,20 @@ class _Goals extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _ProgressCard(done: doneCount, total: total, petName: petName),
-        const SizedBox(height: 12),
+        const SizedBox(height: 14),
         if (left.isNotEmpty)
           Padding(
-            padding: const EdgeInsets.only(left: 15, bottom: 8),
-            child: Text(
-              left.length == 1 ? '1 goal left!' : '${left.length} goals left!',
-              style: wmText(15, wm.ink, bold: true),
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  left.length == 1 ? '1 goal left!' : '${left.length} goals left!',
+                  style: wmTitle(18, wm.deep),
+                ),
+                const Spacer(),
+                Text(DateFormat('EEE, d MMM').format(now), style: wmText(13, Colors.white)),
+              ],
             ),
           ),
         Expanded(
@@ -564,7 +627,7 @@ class _Goals extends StatelessWidget {
                   ),
                 )
               : ListView.builder(
-                  padding: EdgeInsets.fromLTRB(0, 0, 0, bottomPadding),
+                  padding: EdgeInsets.fromLTRB(0, 2, 0, bottomPadding),
                   itemCount: left.length,
                   itemBuilder: (context, index) {
                     final item = left[index];
@@ -625,59 +688,94 @@ class _ProgressCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final wm = context.wm;
     final progress = total == 0 ? 0.0 : done / total;
+    final complete = total > 0 && done >= total;
 
     return Semantics(
       label: '$done of $total goals done today',
       excludeSemantics: true,
       child: Container(
-        height: 60,
-        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.6), borderRadius: BorderRadius.circular(20)),
+        height: 64,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.65),
+          borderRadius: BorderRadius.circular(22),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.5),
+          boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))],
+        ),
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 13, 15, 0),
-              child: Container(
-                height: 20,
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(10)),
-                child: LayoutBuilder(
-                  builder: (context, c) {
-                    final fill = progress == 0 ? 0.0 : math.max(16.0, (c.maxWidth - 60) * progress);
-                    return Row(
-                      children: [
-                        const Spacer(),
-                        Text('$done/$total', style: wmText(12, wm.pale)),
-                        const SizedBox(width: 3),
-                        VectorIcon(WmIcon.sparkle, size: 12, color: wm.text),
-                        const SizedBox(width: 4),
-                        AnimatedContainer(
-                          duration: const Duration(milliseconds: 500),
-                          curve: Curves.easeOutCubic,
-                          width: fill,
-                          height: 16,
-                          decoration: BoxDecoration(color: wm.deep, borderRadius: BorderRadius.circular(8)),
-                          alignment: Alignment.topCenter,
-                          padding: const EdgeInsets.fromLTRB(5, 2, 5, 0),
-                          child: fill > 12
-                              ? Container(
-                                  height: 2,
-                                  decoration: BoxDecoration(color: wm.bar, borderRadius: BorderRadius.circular(1)),
-                                )
-                              : null,
-                        ),
-                      ],
-                    );
-                  },
-                ),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+              child: Row(
+                children: [
+                  Container(
+                    width: 24,
+                    height: 24,
+                    decoration: const BoxDecoration(color: Color(0xFFFFE3EC), shape: BoxShape.circle),
+                    child: Icon(
+                      complete ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                      size: 15,
+                      color: const Color(0xFFFF6FA0),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Container(
+                      height: 22,
+                      padding: const EdgeInsets.all(3),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(11),
+                        boxShadow: [
+                          BoxShadow(color: wm.deep.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1)),
+                        ],
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, c) {
+                          final fill = progress == 0 ? 0.0 : math.max(16.0, (c.maxWidth - 56) * progress);
+                          return Row(
+                            children: [
+                              const Spacer(),
+                              Text('$done/$total', style: wmText(12, wm.text, bold: true)),
+                              const SizedBox(width: 3),
+                              VectorIcon(WmIcon.sparkle, size: 12, color: wm.text),
+                              const SizedBox(width: 4),
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 500),
+                                curve: Curves.easeOutCubic,
+                                width: fill,
+                                height: 16,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(colors: [wm.bar, wm.deep]),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                alignment: Alignment.topCenter,
+                                padding: const EdgeInsets.fromLTRB(6, 3, 6, 0),
+                                child: fill > 14
+                                    ? Container(
+                                        height: 3,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(alpha: 0.45),
+                                          borderRadius: BorderRadius.circular(2),
+                                        ),
+                                      )
+                                    : null,
+                              ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
             const Spacer(),
             Container(
-              height: 20,
+              height: 21,
               width: double.infinity,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: Colors.white.withValues(alpha: 0.7),
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -686,9 +784,12 @@ class _ProgressCard extends StatelessWidget {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Finish your goals daily for $petName to grow', style: wmText(11, wm.pale)),
+                    Text(
+                      complete ? '$petName grew a little today!' : 'Finish your goals daily for $petName to grow',
+                      style: wmText(11, wm.text),
+                    ),
                     const SizedBox(width: 5),
-                    VectorIcon(WmIcon.grow, size: 11, color: wm.pale),
+                    VectorIcon(WmIcon.grow, size: 11, color: wm.text),
                   ],
                 ),
               ),
@@ -700,8 +801,9 @@ class _ProgressCard extends StatelessWidget {
   }
 }
 
-/// One goal: the dots open a menu, the tick marks it done with a little
-/// burst before it leaves the list.
+/// One goal: a coloured icon for what it's about, its reward, and a tick
+/// that bursts into sparkles before the goal leaves the list. The dots open
+/// rename and delete; swiping left deletes too.
 class _GoalPill extends StatefulWidget {
   const _GoalPill({
     super.key,
@@ -745,6 +847,8 @@ class _GoalPillState extends State<_GoalPill> with SingleTickerProviderStateMixi
   Widget build(BuildContext context) {
     final wm = context.wm;
     final goal = widget.goal;
+    final look = goalLook(goal.title);
+    final dropColor = wm.tint(const Color(0xFF2595FF));
     return Dismissible(
       key: ValueKey('dismiss-${goal.id}'),
       direction: DismissDirection.endToStart,
@@ -760,12 +864,12 @@ class _GoalPillState extends State<_GoalPill> with SingleTickerProviderStateMixi
           );
         },
         child: Container(
-          margin: const EdgeInsets.only(bottom: 14),
-          constraints: const BoxConstraints(minHeight: 44),
+          margin: const EdgeInsets.only(bottom: 12),
+          constraints: const BoxConstraints(minHeight: 60),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(22),
-            boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.06), blurRadius: 6, offset: const Offset(0, 2))],
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 3))],
           ),
           child: Row(
             children: [
@@ -778,19 +882,56 @@ class _GoalPillState extends State<_GoalPill> with SingleTickerProviderStateMixi
                   PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
                 child: SizedBox(
-                  width: 32,
-                  height: 44,
+                  width: 24,
+                  height: 60,
                   child: Center(child: VectorIcon(WmIcon.dots, size: 15, color: wm.pale)),
                 ),
               ),
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: look.color.withValues(alpha: 0.14), shape: BoxShape.circle),
+                child: Icon(look.icon, size: 21, color: look.color),
+              ),
+              const SizedBox(width: 10),
               Expanded(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Text(goal.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: wmText(16, wm.text)),
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(goal.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: wmText(16, wm.ink)),
+                      const SizedBox(height: 1),
+                      Row(
+                        children: [
+                          Icon(
+                            goal.repeatsDaily ? Icons.repeat_rounded : Icons.flag_rounded,
+                            size: 12,
+                            color: wm.pale,
+                          ),
+                          const SizedBox(width: 3),
+                          Text(goal.repeatsDaily ? 'Every day' : 'Once', style: wmText(12, wm.pale)),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.fromLTRB(6, 1, 5, 1),
+                            decoration: BoxDecoration(color: wm.foam, borderRadius: BorderRadius.circular(8)),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text('+$dropsPerGoal', style: wmText(11, dropColor, bold: true)),
+                                const SizedBox(width: 2),
+                                VectorIcon(WmIcon.drop, size: 10, color: dropColor),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
-              const SizedBox(width: 6),
-              VectorIcon(WmIcon.sparkle, size: 17, color: wm.text),
+              const SizedBox(width: 4),
               Semantics(
                 button: true,
                 label: 'Mark "${goal.title}" done',
@@ -799,27 +940,33 @@ class _GoalPillState extends State<_GoalPill> with SingleTickerProviderStateMixi
                   behavior: HitTestBehavior.opaque,
                   onTap: _tick,
                   child: SizedBox(
-                    width: 50,
-                    height: 44,
+                    width: 54,
+                    height: 60,
                     child: Center(
                       child: AnimatedBuilder(
                         animation: _done,
                         builder: (context, _) {
                           final u = _done.value;
                           final pop = math.sin(math.min(1, u / 0.45) * math.pi) * 0.25;
+                          final fill = math.min(1.0, u * 3);
                           return CustomPaint(
-                            painter: _Burst(u, wm.text),
+                            painter: _Burst(u, look.color),
                             child: Transform.scale(
                               scale: 1 + pop,
                               child: Container(
-                                width: 28,
-                                height: 22,
+                                width: 32,
+                                height: 32,
                                 decoration: BoxDecoration(
-                                  color: Color.lerp(wm.pale, wm.deep, math.min(1, u * 3)),
-                                  borderRadius: BorderRadius.circular(11),
+                                  color: Color.lerp(wm.foam, wm.deep, fill),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(color: Color.lerp(wm.pale, wm.deep, fill)!, width: 2.2),
                                 ),
                                 alignment: Alignment.center,
-                                child: const VectorIcon(WmIcon.tick, size: 11, color: Colors.white),
+                                child: VectorIcon(
+                                  WmIcon.tick,
+                                  size: 11,
+                                  color: Color.lerp(wm.pale, Colors.white, fill)!,
+                                ),
                               ),
                             ),
                           );
@@ -870,37 +1017,86 @@ class _BottomBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wm = context.wm;
-    return Container(
-      height: 60,
-      padding: const EdgeInsets.symmetric(horizontal: 22),
-      decoration: BoxDecoration(
-        color: wm.bar,
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.18), blurRadius: 12, offset: const Offset(0, 4))],
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          _TapIcon(
-            label: 'Calendar',
-            onTap: onCalendar,
-            child: const VectorIcon(WmIcon.calendar, size: 30, color: Colors.white),
+    Widget item(String label, WmIcon icon, VoidCallback onTap) => Semantics(
+      button: true,
+      label: label == 'Me' ? 'Your profile' : label,
+      excludeSemantics: true,
+      child: InkResponse(
+        onTap: onTap,
+        radius: 30,
+        child: SizedBox(
+          width: 64,
+          height: 64,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              VectorIcon(icon, size: 26, color: Colors.white),
+              const SizedBox(height: 3),
+              Text(label, style: wmText(11, Colors.white.withValues(alpha: 0.9))),
+            ],
           ),
-          _TapIcon(
-            label: 'Add a goal',
-            onTap: onAdd,
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-              alignment: Alignment.center,
-              child: VectorIcon(WmIcon.plus, size: 19, color: wm.deep),
+        ),
+      ),
+    );
+
+    return SizedBox(
+      height: 76,
+      child: Stack(
+        clipBehavior: Clip.none,
+        alignment: Alignment.bottomCenter,
+        children: [
+          Container(
+            height: 66,
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [wm.bar, wm.deep],
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.25), width: 1),
+              boxShadow: [
+                BoxShadow(color: wm.deep.withValues(alpha: 0.25), blurRadius: 16, offset: const Offset(0, 6)),
+              ],
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [item('Calendar', WmIcon.calendar, onCalendar), item('Me', WmIcon.dashboard, onProfile)],
             ),
           ),
-          _TapIcon(
-            label: 'Your profile',
-            onTap: onProfile,
-            child: const VectorIcon(WmIcon.dashboard, size: 30, color: Colors.white),
+          // The add button sits up out of the bar.
+          Positioned(
+            top: 0,
+            child: Semantics(
+              button: true,
+              label: 'Add a goal',
+              excludeSemantics: true,
+              child: GestureDetector(
+                onTap: onAdd,
+                child: Container(
+                  width: 62,
+                  height: 62,
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: const LinearGradient(
+                      colors: [Color(0xFFFFB3D1), Color(0xFFB4A8FA)],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    boxShadow: [
+                      BoxShadow(color: wm.deep.withValues(alpha: 0.3), blurRadius: 12, offset: const Offset(0, 4)),
+                    ],
+                  ),
+                  child: Container(
+                    decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                    alignment: Alignment.center,
+                    child: VectorIcon(WmIcon.plus, size: 22, color: wm.deep),
+                  ),
+                ),
+              ),
+            ),
           ),
         ],
       ),

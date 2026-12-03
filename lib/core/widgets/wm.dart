@@ -7,14 +7,31 @@ import '../theme/wm_palette.dart';
 
 /// Shared pieces of the original WellnessMate design.
 
-TextStyle wmText(double size, Color color, {bool bold = false, TextDecoration? decoration}) => TextStyle(
-  fontFamily: AppTheme.font,
-  fontSize: size,
-  color: color,
-  fontWeight: bold ? FontWeight.bold : FontWeight.normal,
-  decoration: decoration,
-  decorationColor: color,
-);
+/// Text in Nunito. Big bold text (18 and up) is a heading, so it's set in
+/// Fredoka instead, which keeps every screen's titles matching.
+TextStyle wmText(double size, Color color, {bool bold = false, TextDecoration? decoration}) {
+  if (bold && size >= 18) return wmTitle(size, color, decoration: decoration);
+  return TextStyle(
+    fontFamily: AppTheme.font,
+    fontSize: size,
+    color: color,
+    fontWeight: bold ? FontWeight.w800 : FontWeight.w700,
+    decoration: decoration,
+    decorationColor: color,
+  );
+}
+
+/// A heading in Fredoka.
+TextStyle wmTitle(double size, Color color, {FontWeight weight = FontWeight.w600, TextDecoration? decoration}) =>
+    TextStyle(
+      fontFamily: AppTheme.headingFont,
+      fontFamilyFallback: AppTheme.headingFallback,
+      fontSize: size,
+      color: color,
+      fontWeight: weight,
+      decoration: decoration,
+      decorationColor: color,
+    );
 
 /// Text painted with a gradient.
 class GradientText extends StatelessWidget {

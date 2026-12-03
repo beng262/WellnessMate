@@ -163,14 +163,25 @@ class RoomPainter extends CustomPainter {
     final c = RoomColors(palette);
     final room = _Room(canvas, c, t);
 
-    canvas.drawRect(Rect.fromLTRB(l, -layout.top / s - 1, r, 361), Paint()..color = c.wall);
+    final top = -layout.top / s - 1;
+    canvas.drawRect(
+      Rect.fromLTRB(l, top, r, 361),
+      Paint()
+        ..shader = ui.Gradient.linear(Offset(0, top), const Offset(0, 290), [
+          Color.lerp(c.wall, Colors.white, 0.35)!,
+          c.wall,
+        ]),
+    );
+    room.wallpaper(l, r, top);
     room.wallBubbles(l, r);
     room.sunbeam();
+    room.fairyLights(l, r);
     room.porthole();
     room.door();
     final wall = setup[RoomSlot.wall];
     if (wall != null) room.furniture(wall, const Offset(68, 140), morph: morph, outfit: outfit);
     room.floor(l, r);
+    room.floorDetails();
     final rug = setup[RoomSlot.rug];
     if (rug != null) room.furniture(rug, const Offset(180, 304));
     final seat = setup[RoomSlot.seat];
@@ -253,6 +264,104 @@ class _Room {
   final Canvas canvas;
   final RoomColors c;
   final double t;
+
+  /// Soft vertical stripes, like wallpaper.
+  void wallpaper(double l, double r, double top) {
+    final stripe = _p(Colors.white.withValues(alpha: 0.14));
+    for (var x = (l / 28).floor() * 28.0; x < r; x += 28) {
+      canvas.drawRect(Rect.fromLTRB(x, top, x + 12, 361), stripe);
+    }
+  }
+
+  /// A string of little lights on each side of the porthole, twinkling.
+  void fairyLights(double l, double r) {
+    const colors = [Color(0xFFFFE07A), Color(0xFFFF9EC4), Color(0xFF9EF0D0), Color(0xFFC9B8FF)];
+    final wire = _stroke(Colors.white.withValues(alpha: 0.85), 1.2);
+    var n = 0;
+    for (final (a, b, sag) in [
+      (Offset(l, 74), const Offset(131, 92), 30.0),
+      (const Offset(229, 92), Offset(r, 74), 30.0),
+    ]) {
+      final mid = Offset((a.dx + b.dx) / 2, math.max(a.dy, b.dy) + sag);
+      canvas.drawPath(
+        Path()
+          ..moveTo(a.dx, a.dy)
+          ..quadraticBezierTo(mid.dx, mid.dy, b.dx, b.dy),
+        wire,
+      );
+      final count = ((b.dx - a.dx) / 17).floor();
+      for (var i = 1; i < count; i++) {
+        final u = i / count;
+        // A point on the curve, and the bulb hanging just under it.
+        final p = Offset(
+          (1 - u) * (1 - u) * a.dx + 2 * (1 - u) * u * mid.dx + u * u * b.dx,
+          (1 - u) * (1 - u) * a.dy + 2 * (1 - u) * u * mid.dy + u * u * b.dy,
+        );
+        final color = colors[n % colors.length];
+        final glow = 0.55 + 0.45 * math.sin(t * 1.8 + n * 1.3);
+        final bulb = p + const Offset(0, 4);
+        canvas.drawCircle(
+          bulb,
+          9,
+          Paint()
+            ..shader = ui.Gradient.radial(bulb, 9, [color.withValues(alpha: 0.45 * glow), color.withValues(alpha: 0)]),
+        );
+        canvas.drawLine(p, bulb, wire);
+        canvas.drawOval(Rect.fromCenter(center: bulb, width: 5.6, height: 7), _p(color));
+        canvas.drawCircle(bulb + const Offset(-1, -1.4), 1, _p(Colors.white.withValues(alpha: 0.8)));
+        n++;
+      }
+    }
+  }
+
+  /// Sand specks, a shell, a starfish and a pebble, so the floor isn't bare.
+  void floorDetails() {
+    final speck = _p(c.floorShade.withValues(alpha: 0.45));
+    var seed = 7;
+    double next() {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    }
+
+    for (var i = 0; i < 46; i++) {
+      final x = next() * 380 - 10;
+      final y = 284 + next() * 30;
+      // Keep the specks out from under the furniture and the two friends.
+      if ((x - 180).abs() < 40 || (x - 68).abs() < 34 || (x - 251).abs() < 22) continue;
+      canvas.drawCircle(Offset(x, y), 0.8 + next() * 0.9, speck);
+    }
+    // A little pink scallop shell.
+    canvas.save();
+    canvas.translate(334, 303);
+    canvas.rotate(-0.2);
+    final shell = Path()..moveTo(-7, 3);
+    for (var k = 0; k < 5; k++) {
+      final a0 = math.pi + k * math.pi / 5, a1 = math.pi + (k + 1) * math.pi / 5, am = (a0 + a1) / 2;
+      shell.quadraticBezierTo(9 * math.cos(am), 3 + 9 * math.sin(am), 7 * math.cos(a1), 3 + 7 * math.sin(a1));
+    }
+    shell.close();
+    canvas.drawPath(shell, _p(const Color(0xFFFFC2D2)));
+    for (var k = 1; k < 5; k++) {
+      final a = math.pi + k * math.pi / 5;
+      canvas.drawLine(
+        const Offset(0, 3),
+        Offset(6 * math.cos(a), 3 + 6 * math.sin(a)),
+        _stroke(const Color(0xFFF59AB6), 0.9),
+      );
+    }
+    canvas.restore();
+    // A starfish.
+    final star = Path();
+    for (var i = 0; i < 10; i++) {
+      final a = -math.pi / 2 + i * math.pi / 5 + 0.3;
+      final rad = i.isEven ? 6.5 : 2.8;
+      final p = Offset(24 + rad * math.cos(a), 300 + rad * math.sin(a) * 0.8);
+      i == 0 ? star.moveTo(p.dx, p.dy) : star.lineTo(p.dx, p.dy);
+    }
+    canvas.drawPath(star..close(), _p(const Color(0xFFFFB066)));
+    // A smooth pebble.
+    canvas.drawOval(Rect.fromCenter(center: const Offset(146, 308), width: 9, height: 5), _p(c.pebbleLight));
+  }
 
   void wallBubbles(double l, double r) {
     // Big faint circles, like light through water on the wall.
@@ -385,7 +494,14 @@ class _Room {
 
   void floor(double l, double r) {
     final w = math.max(491.0, (r - l) * 1.36);
-    canvas.drawOval(Rect.fromCenter(center: const Offset(178.5, 314), width: w, height: 82), _p(c.floor));
+    canvas.drawOval(
+      Rect.fromCenter(center: const Offset(178.5, 314), width: w, height: 82),
+      Paint()
+        ..shader = ui.Gradient.linear(const Offset(0, 273), const Offset(0, 312), [
+          Color.lerp(c.floor, Colors.white, 0.3)!,
+          c.floor,
+        ]),
+    );
     // Below the curve the floor melts into the page, with no edge.
     canvas.drawRect(
       Rect.fromLTRB(l, 314, r, 450),
