@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master]
+    branches: [master, production-foundation]
   pull_request:
 
 concurrency:
@@ -14,22 +14,40 @@ jobs:
     name: Analyze and test
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      art: ${{ steps.art.outputs.present }}
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
+      # The art (images/, assets/) isn't in the public repo. Empty folders
+      # are enough for formatting and the analyzer; the tests and the build
+      # need the real pictures, so they run only where the art is.
+      - name: Is the art here?
+        id: art
+        run: |
+          if [ -d images ] && [ -d assets/furniture ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::The art isn't in this checkout, so the tests and builds are skipped."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            mkdir -p images assets/furniture
+          fi
       - run: flutter pub get
       - run: dart format --output=none --set-exit-if-changed lib test
       - run: flutter analyze
       - run: flutter test
+        if: steps.art.outputs.present == 'true'
 
   android:
     name: Build Android
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    # Building needs the art, which only private checkouts have.
+    if: needs.check.outputs.art == 'true'
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../../core/axo/axo_morph.dart';
 import '../../core/axo/axo_outfit.dart';
+import '../care/care.dart';
 import '../room/furniture.dart';
 
 /// Stored at `users/{uid}`.
@@ -16,6 +17,8 @@ class UserProfile {
     this.outfit = AxoOutfit.none,
     this.room = RoomSetup.starter,
     this.owned = const {},
+    this.care = CareState.fresh,
+    this.friendCode,
   });
 
   static const defaultPetName = 'Axo';
@@ -37,6 +40,12 @@ class UserProfile {
   /// `ProfileRepository.buy`, never by [toMap].
   final Set<String> owned;
 
+  /// When the axolotl was last fed, bathed and played with.
+  final CareState care;
+
+  /// Set the first time the Friends page is opened.
+  final String? friendCode;
+
   factory UserProfile.fromMap(Map<String, dynamic> data) {
     return UserProfile(
       name: (data['name'] as String?)?.trim() ?? '',
@@ -51,6 +60,8 @@ class UserProfile {
       outfit: AxoOutfit.fromMap(data['outfit']),
       room: RoomSetup.fromMap(data['room']),
       owned: {...?(data['owned'] as List?)?.whereType<String>()},
+      care: CareState.fromMap(data['care']),
+      friendCode: data['friendCode'] as String?,
     );
   }
 
@@ -76,6 +87,8 @@ class UserProfile {
       outfit: outfit ?? this.outfit,
       room: room ?? this.room,
       owned: owned,
+      care: care,
+      friendCode: friendCode,
     );
   }
 

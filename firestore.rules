@@ -22,16 +22,24 @@ service cloud.firestore {
     }
 
     // Older documents may lack the newer fields, so checks use defaults.
+    // Four places to wear things, and the paint on up to eight parts.
+    function validOutfit(outfit) {
+      return outfit is map && outfit.size() <= 6
+          && (!('paint' in outfit) || (outfit.paint is map && outfit.paint.size() <= 8));
+    }
+
     function validProfile(data) {
       return data.get('name', '') is string && data.get('name', '').size() <= 60
           && optionalString(data, 'petName', 40)
           && optionalString(data, 'axoMorph', 20)
+          && optionalString(data, 'friendCode', 8)
           && optionalString(data, 'gender', 20)
           && (!('birthday' in data) || data.birthday == null || data.birthday is timestamp)
           // Shop purchases, what the axolotl wears and what's in its room.
           && (!('owned' in data) || (data.owned is list && data.owned.size() <= 100))
-          && (!('outfit' in data) || (data.outfit is map && data.outfit.size() <= 6))
-          && (!('room' in data) || (data.room is map && data.room.size() <= 8));
+          && (!('outfit' in data) || validOutfit(data.outfit))
+          && (!('room' in data) || (data.room is map && data.room.size() <= 8))
+          && (!('care' in data) || (data.care is map && data.care.size() <= 6));
     }
 
     function validGoal(data) {
@@ -46,13 +54,45 @@ service cloud.firestore {
     // only the day.
     function validDay(day, data) {
       return data.day == day && isDayKey(day)
-          && data.get('done', {}) is map && data.get('done', {}).size() <= 200;
+          && data.get('done', {}) is map && data.get('done', {}).size() <= 200
+          && optionalString(data, 'mood', 20)
+          && data.get('rest', false) is bool;
     }
 
     function validEntry(data) {
       return data.text is string && data.text.size() > 0 && data.text.size() <= 6000
           && data.mood is string && data.mood.size() <= 20
           && data.date is timestamp;
+    }
+
+    // Friends. A friend is someone in your `friends` list, and they have you
+    // in theirs: requests can only be accepted by the person asked.
+    function isFriendOf(uid) {
+      return request.auth != null
+          && exists(/databases/$(database)/documents/users/$(uid)/friends/$(request.auth.uid));
+    }
+
+    function validCard(data) {
+      return data.name is string && data.name.size() <= 40
+          && data.petName is string && data.petName.size() <= 40
+          && data.morph is string && data.morph.size() <= 20
+          && validOutfit(data.outfit)
+          && data.room is map && data.room.size() <= 8
+          && data.streak is int && data.weekDays is int;
+    }
+
+    match /friendCodes/{code} {
+      allow get: if request.auth != null;
+      allow create: if request.auth != null && code.matches('^[A-Z2-9]{6}$')
+          && request.resource.data.keys().hasOnly(['uid'])
+          && request.resource.data.uid == request.auth.uid;
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    match /publicProfiles/{uid} {
+      allow read: if isOwner(uid) || isFriendOf(uid);
+      allow create, update: if isOwner(uid) && validCard(request.resource.data);
+      allow delete: if isOwner(uid);
     }
 
     match /users/{uid} {
@@ -67,6 +107,32 @@ service cloud.firestore {
       match /days/{day} {
         allow read, delete: if isOwner(uid);
         allow create, update: if isOwner(uid) && validDay(day, request.resource.data);
+      }
+
+      match /friendRequests/{fromUid} {
+        allow read, delete: if isOwner(uid);
+        allow create: if request.auth != null && request.auth.uid == fromUid && fromUid != uid
+            && request.resource.data.name is string && request.resource.data.name.size() <= 40
+            && request.resource.data.petName is string && request.resource.data.petName.size() <= 40
+            && request.resource.data.morph is string && request.resource.data.morph.size() <= 20;
+      }
+
+      // Accepting writes both lists: your own, and the asker's, which is
+      // allowed only while their request to you is there.
+      match /friends/{friendUid} {
+        allow read: if isOwner(uid);
+        allow create: if (isOwner(uid) && exists(/databases/$(database)/documents/users/$(uid)/friendRequests/$(friendUid)))
+            || (request.auth != null && request.auth.uid == friendUid
+                && exists(/databases/$(database)/documents/users/$(friendUid)/friendRequests/$(uid)));
+        allow delete: if isOwner(uid) || (request.auth != null && request.auth.uid == friendUid);
+      }
+
+      match /cheers/{cheerId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isFriendOf(uid)
+            && request.resource.data.fromUid == request.auth.uid
+            && request.resource.data.kind in ['bubble', 'heart', 'star']
+            && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 40;
       }
 
       match /diary_entries/{entryId} {

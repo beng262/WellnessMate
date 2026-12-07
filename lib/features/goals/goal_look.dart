@@ -10,6 +10,10 @@ class GoalLook {
 }
 
 const _looks = <(List<String>, GoalLook)>[
+  (
+    ['language', 'word', 'vocab', 'sentence', 'podcast', 'practise', 'practice', 'duolingo'],
+    GoalLook(Icons.translate_rounded, Color(0xFF5B8DEF)),
+  ),
   (['water', 'drink', 'hydrat'], GoalLook(Icons.water_drop_rounded, Color(0xFF3D9BFF))),
   (['medic', 'pill', 'vitamin'], GoalLook(Icons.medication_rounded, Color(0xFFE5677F))),
   (['meditat', 'breath', 'calm', 'relax', 'mindful'], GoalLook(Icons.spa_rounded, Color(0xFF2FBF98))),
@@ -18,7 +22,10 @@ const _looks = <(List<String>, GoalLook)>[
     GoalLook(Icons.self_improvement_rounded, Color(0xFF8B7CF6)),
   ),
   (['walk', 'outside', 'step', 'run', 'sun', 'fresh air', 'jog'], GoalLook(Icons.wb_sunny_rounded, Color(0xFFF5A524))),
-  (['read', 'book', 'page', 'study', 'homework', 'learn'], GoalLook(Icons.menu_book_rounded, Color(0xFF5B8DEF))),
+  (
+    ['read', 'book', 'page', 'study', 'homework', 'learn', 'focus', 'desk', 'top 3'],
+    GoalLook(Icons.menu_book_rounded, Color(0xFF5B8DEF)),
+  ),
   (['sleep', 'bed', 'nap', 'midnight', 'rest'], GoalLook(Icons.bedtime_rounded, Color(0xFF6C6FE0))),
   (
     ['eat', 'fruit', 'veg', 'meal', 'cook', 'breakfast', 'lunch', 'dinner'],
@@ -28,7 +35,10 @@ const _looks = <(List<String>, GoalLook)>[
     ['call', 'text', 'friend', 'mom', 'dad', 'family', 'love', 'hug'],
     GoalLook(Icons.favorite_rounded, Color(0xFFFF6FA0)),
   ),
-  (['tidy', 'clean', 'laundry', 'dish', 'corner'], GoalLook(Icons.cleaning_services_rounded, Color(0xFF26B5C7))),
+  (
+    ['tidy', 'clean', 'laundry', 'dish', 'corner', 'rubbish', 'trash'],
+    GoalLook(Icons.cleaning_services_rounded, Color(0xFF26B5C7)),
+  ),
   (['diary', 'journal', 'write'], GoalLook(Icons.edit_note_rounded, Color(0xFFB57BEA))),
   (['music', 'sing', 'guitar', 'piano', 'song'], GoalLook(Icons.music_note_rounded, Color(0xFFEC6FCF))),
 ];

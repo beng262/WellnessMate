@@ -10,6 +10,7 @@ import '../../core/widgets/wm.dart';
 import 'goal.dart';
 import 'goal_look.dart';
 import 'goal_repository.dart';
+import 'habits.dart';
 
 /// Suggestions someone has dismissed with the little cross. Kept on the device.
 final hiddenSuggestionsProvider = NotifierProvider<HiddenSuggestions, Set<String>>(HiddenSuggestions.new);
@@ -38,6 +39,23 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   final _title = TextEditingController();
   bool _repeat = false;
 
+  /// The mode whose goals are showing, or null for general ideas.
+  GoalMode? _mode;
+
+  /// Goals added straight from a mode on this visit.
+  final _added = <String>{};
+
+  /// Adds a mode's goal as a daily one, without leaving the page.
+  void _quickAdd(String title) {
+    if (_added.contains(title)) return;
+    setState(() => _added.add(title));
+    ref
+        .read(goalRepositoryProvider)
+        .addGoal(title: title, repeatsDaily: true, today: ref.read(todayProvider))
+        .catchError((Object e, StackTrace stack) => reportError(null, e, stack));
+    showMessage(context, _added.length == 1 ? 'Added "$title". Start with one or two.' : 'Added "$title"');
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -63,10 +81,13 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
   Widget build(BuildContext context) {
     final wm = context.wm;
     final hidden = ref.watch(hiddenSuggestionsProvider);
-    final suggestions = [
-      for (final s in goalSuggestions)
-        if (!hidden.contains(s)) s,
-    ];
+    final mode = _mode;
+    final suggestions =
+        mode?.goals ??
+        [
+          for (final s in goalSuggestions)
+            if (!hidden.contains(s)) s,
+        ];
 
     return Scaffold(
       body: PageBackground(
@@ -87,10 +108,16 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Image.asset('images/target.png', width: 50, height: 50),
-                          ImageButton(
-                            asset: 'images/exit1.png',
+                          Container(
+                            width: 50,
+                            height: 50,
+                            decoration: BoxDecoration(color: wm.foam, shape: BoxShape.circle),
+                            child: Icon(Icons.flag_rounded, size: 28, color: wm.deep),
+                          ),
+                          IconTap(
+                            icon: Icons.close_rounded,
                             label: 'Close',
+                            color: wm.pale,
                             onPressed: () => context.pop(),
                           ),
                         ],
@@ -132,13 +159,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                                 padding: const EdgeInsets.all(8),
                                 child: Row(
                                   children: [
-                                    Image.asset(
-                                      'images/refresh.png',
-                                      width: 24,
-                                      height: 24,
-                                      color: _repeat ? null : wm.mist,
-                                      colorBlendMode: BlendMode.srcIn,
-                                    ),
+                                    Icon(Icons.repeat_rounded, size: 24, color: _repeat ? wm.bar : wm.mist),
                                     const SizedBox(width: 5),
                                     Text(
                                       _repeat ? 'Repeats every day' : 'Repeat',
@@ -178,9 +199,44 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                 padding: const EdgeInsets.only(left: 20),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Suggestions:', style: wmText(20, Colors.white, bold: true)),
+                  child: Text('Ideas', style: wmText(20, Colors.white, bold: true)),
                 ),
               ),
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 40,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  children: [
+                    _ModeChip(
+                      label: 'Everyday',
+                      icon: Icons.star_rounded,
+                      selected: mode == null,
+                      onTap: () => setState(() => _mode = null),
+                    ),
+                    for (final m in goalModes)
+                      _ModeChip(
+                        label: m.name,
+                        icon: m.icon,
+                        color: m.color,
+                        selected: mode == m,
+                        onTap: () => setState(() => _mode = m),
+                      ),
+                  ],
+                ),
+              ),
+              if (mode != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 10, 24, 0),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${mode.blurb} Tap + to add one as a daily goal.',
+                      style: wmText(14, Colors.white),
+                    ),
+                  ),
+                ),
               const SizedBox(height: 10),
               Expanded(
                 child: ListView.builder(
@@ -200,6 +256,8 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                           onTap: () => setState(() {
                             _title.text = text;
                             _title.selection = TextSelection.collapsed(offset: text.length);
+                            // A mode's goals are habits to build, so they repeat.
+                            if (mode != null) _repeat = true;
                           }),
                           child: SizedBox(
                             height: 52,
@@ -222,11 +280,22 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(child: Text(text, style: wmText(15, wm.ink, bold: true))),
-                                ImageButton(
-                                  asset: 'images/exit1.png',
-                                  label: 'Hide "$text"',
-                                  onPressed: () => ref.read(hiddenSuggestionsProvider.notifier).hide(text),
-                                ),
+                                if (mode == null)
+                                  IconTap(
+                                    icon: Icons.close_rounded,
+                                    label: 'Hide "$text"',
+                                    size: 20,
+                                    color: wm.pale,
+                                    onPressed: () => ref.read(hiddenSuggestionsProvider.notifier).hide(text),
+                                  )
+                                else
+                                  IconTap(
+                                    icon: _added.contains(text) ? Icons.check_circle_rounded : Icons.add_circle_rounded,
+                                    label: _added.contains(text) ? '"$text" added' : 'Add "$text" every day',
+                                    size: 26,
+                                    color: _added.contains(text) ? const Color(0xFF2FBF98) : wm.deep,
+                                    onPressed: () => _quickAdd(text),
+                                  ),
                                 const SizedBox(width: 4),
                               ],
                             ),
@@ -238,6 +307,49 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                 ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One of the modes above the ideas.
+class _ModeChip extends StatelessWidget {
+  const _ModeChip({required this.label, required this.icon, required this.selected, required this.onTap, this.color});
+
+  final String label;
+  final IconData icon;
+  final Color? color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.wm;
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: Semantics(
+        button: true,
+        selected: selected,
+        label: label,
+        excludeSemantics: true,
+        child: Material(
+          color: selected ? Colors.white : Colors.white.withValues(alpha: 0.22),
+          borderRadius: BorderRadius.circular(20),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(20),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              child: Row(
+                children: [
+                  Icon(icon, size: 18, color: selected ? (color ?? wm.deep) : Colors.white),
+                  const SizedBox(width: 6),
+                  Text(label, style: wmText(14, selected ? wm.deep : Colors.white, bold: true)),
+                ],
+              ),
+            ),
           ),
         ),
       ),

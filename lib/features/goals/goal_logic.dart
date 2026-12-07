@@ -33,6 +33,25 @@ List<DayGoal> goalsForDay(List<Goal> goals, Set<String> doneIds, String day) {
 /// Consecutive days with at least one goal done, counting back from today.
 /// A day that hasn't been finished yet doesn't break the streak, so the count
 /// runs from yesterday until something is done today.
+/// Days in a row, the kind way: one missed day is forgiven, like an axolotl
+/// regrowing, and only two missed days in a row start it again. Today
+/// doesn't count against you until it's over.
+int gentleStreak(Set<String> activeDays, String today) {
+  var day = activeDays.contains(today) ? today : shiftDay(today, -1);
+  var streak = 0;
+  var missed = 0;
+  while (missed < 2) {
+    if (activeDays.contains(day)) {
+      streak++;
+      missed = 0;
+    } else {
+      missed++;
+    }
+    day = shiftDay(day, -1);
+  }
+  return streak;
+}
+
 int currentStreak(Set<String> activeDays, String today) {
   var day = activeDays.contains(today) ? today : shiftDay(today, -1);
   var streak = 0;

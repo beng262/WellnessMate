@@ -10,6 +10,15 @@ import '../../core/widgets/wm.dart';
 import 'journal_entry.dart';
 import 'journal_repository.dart';
 
+/// Starters for a diary entry: small, kind, and about what went okay.
+const diaryPrompts = [
+  'One thing that went okay today:',
+  'Something I am grateful for:',
+  'A small win:',
+  'Something I am looking forward to:',
+  'What I would tell a friend who felt like me:',
+];
+
 /// Writes a new diary entry, or edits one when [entryId] is given.
 class JournalEditorScreen extends ConsumerStatefulWidget {
   const JournalEditorScreen({super.key, this.entryId});
@@ -185,7 +194,32 @@ class _JournalEditorScreenState extends ConsumerState<JournalEditorScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text('Write about your day:', style: heading),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
+                    // Gentle prompts for when the page feels blank.
+                    SizedBox(
+                      height: 34,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        children: [
+                          for (final prompt in diaryPrompts)
+                            Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: ActionChip(
+                                label: Text(prompt, style: wmText(13, wm.deep)),
+                                backgroundColor: wm.foam,
+                                side: BorderSide.none,
+                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(17)),
+                                onPressed: () {
+                                  final current = _text.text.trimRight();
+                                  _text.text = current.isEmpty ? '$prompt ' : '$current\n$prompt ';
+                                  _text.selection = TextSelection.collapsed(offset: _text.text.length);
+                                },
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
                     Expanded(
                       child: TextField(
                         controller: _text,

@@ -8,6 +8,7 @@ import '../../core/providers.dart';
 import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/wm.dart';
+import '../../core/widgets/wm_icons.dart';
 import 'goal.dart';
 import 'goal_repository.dart';
 
@@ -73,20 +74,20 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    ImageButton(
-                      asset: 'images/mlarrow.png',
+                    IconTap(
+                      icon: Icons.chevron_left_rounded,
                       label: 'Previous month',
-                      width: 20,
+                      size: 30,
                       onPressed: () => _moveMonth(-1),
                     ),
                     Semantics(
                       header: true,
                       child: Text(DateFormat('MMMM yyyy').format(_month), style: wmText(18, wm.deep)),
                     ),
-                    ImageButton(
-                      asset: 'images/mrarrow.png',
+                    IconTap(
+                      icon: Icons.chevron_right_rounded,
                       label: 'Next month',
-                      width: 20,
+                      size: 30,
                       onPressed: () => _moveMonth(1),
                     ),
                   ],
@@ -184,7 +185,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 20),
                 child: Row(
                   children: [
-                    Image.asset('images/target2.png', width: 24, height: 24),
+                    Icon(Icons.emoji_events_rounded, size: 24, color: wm.deep),
                     const SizedBox(width: 10),
                     Text(
                       finished.length == 1 ? '1 goal finished!' : '${finished.length} goals finished!',
@@ -253,7 +254,7 @@ class _FinishedGoal extends StatelessWidget {
       child: Row(
         children: [
           const SizedBox(width: 14),
-          Image.asset('images/dots.png', width: 2, height: 12),
+          VectorIcon(WmIcon.dots, size: 14, color: wm.pale),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -268,11 +269,11 @@ class _FinishedGoal extends StatelessWidget {
             ),
           ),
           if (onPressed != null)
-            ImageButton(asset: 'images/check2.png', label: 'Not done yet: "$title"', onPressed: onPressed)
+            RoundIconButton(icon: Icons.check_rounded, label: 'Not done yet: "$title"', size: 28, onPressed: onPressed)
           else
-            Padding(
-              padding: const EdgeInsets.all(10),
-              child: Image.asset('images/check2.png', width: 24, height: 24),
+            const Padding(
+              padding: EdgeInsets.all(8),
+              child: RoundIconButton(icon: Icons.check_rounded, label: 'Done', size: 28, onPressed: null),
             ),
         ],
       ),

@@ -72,7 +72,7 @@ void main() {
 
   testWidgets("can't buy what the drops don't cover", (tester) async {
     await pumpShop(tester, ShopTab.hats);
-    await tester.tap(find.bySemanticsLabel('Crown, 400 drops. Try it'));
+    await tester.tap(find.bySemanticsLabel('Crown, 400 drops, or free after 100 days. Try it'));
     await steps(tester);
     expect(find.text('Need ${400 - welcomeDrops} more drops'), findsOneWidget);
     await tester.tap(find.text('Need ${400 - welcomeDrops} more drops'));

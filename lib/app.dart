@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/comfort_settings.dart';
 import 'core/theme/look_settings.dart';
 
 class WellnessMateApp extends ConsumerWidget {
@@ -11,11 +12,16 @@ class WellnessMateApp extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorTheme = ref.watch(lookSettingsProvider.select((l) => l.theme));
+    final calm = ref.watch(comfortProvider.select((c) => c.calmMotion));
     return MaterialApp.router(
       title: 'WellnessMate',
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(colorTheme),
       routerConfig: ref.watch(routerProvider),
+      // Calm motion holds everything still, the same way the phone's own
+      // Reduce Motion does: every animation checks this flag.
+      builder: (context, child) =>
+          calm ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!) : child!,
     );
   }
 }

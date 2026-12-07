@@ -58,6 +58,11 @@ class AxoPose {
 
 /// Draws the axolotl from [AxoGeometry] in any colour, wearing [outfit], in
 /// [pose], filling [size] (the drawing's proportions are kept by height).
+///
+/// [growth] runs from 0, a newborn, to 1, grown up (the default). A baby is
+/// smaller, with a big head on a short, chubby body and stubby legs, and
+/// until it's half grown its eyes are the closed, smiling ^ ^ of the
+/// original drawings.
 void paintAxo(
   Canvas canvas,
   Size size,
@@ -65,7 +70,9 @@ void paintAxo(
   AxoOutfit outfit,
   AxoPose pose, {
   Color? shadow,
+  double growth = 1,
 }) {
+  final baby = 1 - growth.clamp(0.0, 1.0);
   final g = AxoGeometry.instance;
   final s = size.height / AxoGeometry.height;
   canvas.save();
@@ -75,35 +82,141 @@ void paintAxo(
   if (shadow != null) {
     final shrink = (1 - pose.rise / 160).clamp(0.55, 1.0);
     canvas.drawOval(
-      Rect.fromCenter(center: const Offset(172, 441), width: 150 * shrink * pose.squashX, height: 20 * shrink),
+      Rect.fromCenter(
+        center: const Offset(172, 441),
+        width: 150 * shrink * pose.squashX * (1 - _babyShrink * baby),
+        height: 20 * shrink,
+      ),
       Paint()..color = shadow.withValues(alpha: shadow.a * shrink),
     );
   }
 
-  final body = Paint()..color = morph.body;
-  final gill = Paint()..color = morph.gill;
+  final skin = _Skin(morph, outfit);
+  _figure(canvas, g, skin, outfit, pose, baby);
+  final partner = morph.partner;
+  if (morph.pattern == AxoPattern.chimera && partner != null) {
+    // A chimera: the right half is another colour, split down the middle.
+    canvas.save();
+    canvas.clipRect(const Rect.fromLTRB(AxoGeometry.left + 160, -2000, 4000, 4000));
+    _figure(canvas, g, _Skin(partner, outfit), outfit, pose, baby);
+    canvas.restore();
+  }
+  canvas.restore();
+}
 
-  // The whole axolotl: off the ground, leaning, squashed.
+/// The colour [part] has when it isn't painted.
+Color ownColour(AxoMorph m, AxoPart part) => switch (part) {
+  AxoPart.gills || AxoPart.tail => m.gill,
+  AxoPart.eyes => m.eye ?? _ink,
+  AxoPart.blush => m.cheek,
+  AxoPart.mouth => m.mouth ?? _ink,
+  AxoPart.tongue => m.tongue ?? m.cheek,
+  AxoPart.markings => Color.lerp(m.body, m.shade, 0.55)!,
+};
+
+/// The paints for one colour, with any parts painted their own colour.
+class _Skin {
+  _Skin(AxoMorph m, AxoOutfit outfit)
+    : morph = m,
+      body = Paint()
+        ..color = m.body
+        ..shader = m.pattern == AxoPattern.ombre
+            ? ui.Gradient.linear(const Offset(0, 100), const Offset(0, 430), [m.body, m.accent])
+            : null,
+      gill = Paint()..color = outfit.paintOf(AxoPart.gills)?.color ?? m.gill,
+      tail = Paint()..color = outfit.paintOf(AxoPart.tail)?.color ?? m.gill,
+      cheek = Paint()..color = outfit.paintOf(AxoPart.blush)?.color ?? m.cheek,
+      eye = outfit.paintOf(AxoPart.eyes)?.color ?? m.eye ?? _ink,
+      mouth = Paint()..color = outfit.paintOf(AxoPart.mouth)?.color ?? m.mouth ?? _ink,
+      tongue = Paint()
+        ..color = outfit.paintOf(AxoPart.tongue)?.color ?? m.tongue ?? outfit.paintOf(AxoPart.blush)?.color ?? m.cheek,
+      _markings = outfit.paintOf(AxoPart.markings)?.color,
+      legBase = m.pattern == AxoPattern.ombre ? m.accent : m.body;
+
+  final AxoMorph morph;
+  final Paint body;
+  final Paint gill;
+  final Paint tail;
+  final Paint cheek;
+  final Color eye;
+  final Paint mouth;
+  final Paint tongue;
+  final Color? _markings;
+  final Color legBase;
+
+  /// Markings are painted, or else a deeper shade of the skin; stars are
+  /// gold on pale skin and white on dark.
+  Color markingColor(Accessory item) {
+    final painted = _markings;
+    if (painted != null) return painted;
+    if (item == Accessory.stars) {
+      return morph.body.computeLuminance() > 0.45 ? const Color(0xFFFFC94D) : Colors.white;
+    }
+    return Color.lerp(morph.body, morph.shade, 0.55)!;
+  }
+
+  /// The body paint drawn as a thick line, for the upper arms.
+  Paint get stroke => Paint()
+    ..color = morph.body
+    ..shader = body.shader
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = AxoGeometry.armStrokeWidth
+    ..strokeJoin = StrokeJoin.round;
+}
+
+// How a newborn differs from a grown axolotl: smaller overall, the body
+// narrower and much shorter, so the head sits low and looks big.
+const _babyShrink = 0.26;
+const _babyBodyWide = 0.16;
+const _babyBodyTall = 0.4;
+
+void _figure(Canvas canvas, AxoGeometry g, _Skin skin, AxoOutfit outfit, AxoPose pose, double baby) {
+  final morph = skin.morph;
+  final body = skin.body;
+  canvas.save();
+
+  // The whole axolotl: off the ground, leaning, squashed, and smaller while
+  // it's a baby.
   canvas.translate(0, -pose.rise);
-  _about(canvas, AxoGeometry.feet, rot: pose.lean, sx: pose.squashX, sy: pose.squashY);
+  final small = 1 - _babyShrink * baby;
+  _about(canvas, AxoGeometry.feet, rot: pose.lean, sx: pose.squashX * small, sy: pose.squashY * small);
+
+  // A baby's body is shorter, so the neck, and the head on it, sit lower.
+  final bodyWide = 1 - _babyBodyWide * baby;
+  final bodyTall = 1 - _babyBodyTall * baby;
+  final headDown = (AxoGeometry.feet.dy - AxoGeometry.neck.dy) * _babyBodyTall * baby;
+
+  if (morph.pattern == AxoPattern.glow) {
+    final pulse = 0.75 + 0.25 * math.sin(pose.time * 1.6);
+    canvas.drawCircle(
+      const Offset(172, 230),
+      230,
+      Paint()
+        ..shader = ui.Gradient.radial(const Offset(172, 230), 230, [
+          morph.accent.withValues(alpha: 0.55 * pulse),
+          morph.accent.withValues(alpha: 0),
+        ]),
+    );
+  }
 
   // Breathing swells the body from its base, so anything joined to it rides
   // up by exactly as much as the body's edge does at that height.
   final k = 0.016 * pose.breath;
   double lift(double y) => (AxoGeometry.bodyBase.dy - y) * k;
 
+  // Everything below the head, shortened for a baby.
+  canvas.save();
+  _about(canvas, AxoGeometry.feet, sx: bodyWide, sy: bodyTall);
+
   // Tail, behind everything.
   canvas.save();
   _about(canvas, AxoGeometry.tailRoot, rot: pose.tail);
-  canvas.drawPath(g.tail, gill);
+  canvas.drawPath(g.tail, skin.tail);
+  _markings(canvas, skin, outfit, g.tail, _tailSpots, pose.time, 7);
   canvas.restore();
 
   // Arms, behind the body.
-  final armStroke = Paint()
-    ..color = morph.body
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = AxoGeometry.armStrokeWidth
-    ..strokeJoin = StrokeJoin.round;
+  final armStroke = skin.stroke;
   void arm(Offset shoulder, double rot, Path upper, List<Path> hand) {
     canvas.save();
     canvas.translate(0, -lift(shoulder.dy));
@@ -118,16 +231,19 @@ void paintAxo(
   arm(AxoGeometry.shoulderLeft, pose.armLeft, g.armLeftStroke, g.armLeftHand);
   arm(AxoGeometry.shoulderRight, -pose.armRight, g.armRightStroke, g.armRightHand);
 
-  // Legs and feet.
+  // Legs and feet, with a soft shadow where they tuck under the body: a
+  // little of the skin's own shade, so pale colours don't get a dark band.
+  final underBody = Color.lerp(skin.legBase, morph.shade, 0.28)!;
   Paint leg((Offset, Offset, double) shade) => Paint()
     ..style = PaintingStyle.stroke
     ..strokeWidth = AxoGeometry.armStrokeWidth
     ..strokeJoin = StrokeJoin.round
-    ..shader = ui.Gradient.linear(shade.$1, shade.$2, [morph.body, morph.body, morph.shade], [0, shade.$3, 1]);
+    ..shader = ui.Gradient.linear(shade.$1, shade.$2, [skin.legBase, skin.legBase, underBody], [0, 0.7, 1]);
   canvas.drawPath(g.legLeftStroke, leg(AxoGeometry.legLeftShade));
   canvas.drawPath(g.legRightStroke, leg(AxoGeometry.legRightShade));
+  final feet = Paint()..color = skin.legBase;
   for (final p in g.feetShapes) {
-    canvas.drawPath(p, body);
+    canvas.drawPath(p, feet);
   }
 
   // Body, with the shadow under the chin and the pale belly.
@@ -146,14 +262,20 @@ void paintAxo(
       ),
   );
   canvas.drawPath(g.belly, Paint()..color = Colors.white.withValues(alpha: 0.4));
-  _freckles(canvas, morph, AxoGeometry.frecklesBody, pose.time, 20);
+  // Patches and markings go on after the belly's shine, so each one is a
+  // single colour all over.
+  _patches(canvas, morph, g.body, _bodyPatches);
+  _patternStars(canvas, morph, g.body, AxoGeometry.frecklesBody, pose.time, 20);
+  _markings(canvas, skin, outfit, g.body, AxoGeometry.frecklesBody, pose.time, 20);
+  canvas.restore();
   canvas.restore();
 
   // Neckwear sits on the body, tucked under the chin.
   final neckItem = outfit[AxoSlot.neck];
   if (neckItem != null) {
     canvas.save();
-    canvas.translate(0, -lift(AxoGeometry.neck.dy));
+    canvas.translate(0, headDown - lift(AxoGeometry.neck.dy));
+    _about(canvas, AxoGeometry.neck, sx: bodyWide, sy: bodyWide);
     _about(canvas, AxoGeometry.neck, rot: pose.tilt * 0.3);
     _accessory(canvas, neckItem, pose);
     canvas.restore();
@@ -161,20 +283,23 @@ void paintAxo(
 
   // The head, riding on the body.
   canvas.save();
-  canvas.translate(0, -lift(AxoGeometry.bodyTop) + pose.headDrop);
+  canvas.translate(0, headDown - lift(AxoGeometry.bodyTop) + pose.headDrop);
   _about(canvas, AxoGeometry.neck, rot: pose.tilt);
-  _gills(canvas, g, gill, pose);
+  _gills(canvas, g, skin.gill, pose);
   canvas.drawPath(g.head, body);
-  _freckles(canvas, morph, AxoGeometry.frecklesHead, pose.time, 0);
-  final cheek = Paint()..color = morph.cheek;
-  canvas.drawPath(g.cheekLeft, cheek);
-  canvas.drawPath(g.cheekRight, cheek);
-  _eyes(canvas, g, morph, pose);
+  _patches(canvas, morph, g.head, _headPatches);
+  _patternStars(canvas, morph, g.head, AxoGeometry.frecklesHead, pose.time, 0);
+  _markings(canvas, skin, outfit, g.head, AxoGeometry.frecklesHead, pose.time, 0);
+  canvas.drawPath(g.cheekLeft, skin.cheek);
+  canvas.drawPath(g.cheekRight, skin.cheek);
+  _cheekFreckles(canvas, skin, outfit);
+  _eyes(canvas, g, body, pose, skin.eye, happy: baby > 0.5);
 
   canvas.save();
-  _about(canvas, AxoGeometry.mouthCentre, sx: pose.mouthX, sy: pose.mouthY);
-  canvas.drawPath(g.mouth, Paint()..color = const Color(0xFF16141C));
-  canvas.drawPath(g.tongue, cheek);
+  // A baby's mouth is a little one.
+  _about(canvas, AxoGeometry.mouthCentre, sx: pose.mouthX * (1 - 0.35 * baby), sy: pose.mouthY * (1 - 0.45 * baby));
+  canvas.drawPath(g.mouth, skin.mouth);
+  canvas.drawPath(g.tongue, skin.tongue);
   canvas.restore();
 
   for (final slot in const [AxoSlot.face, AxoSlot.head]) {
@@ -183,6 +308,34 @@ void paintAxo(
   }
   canvas.restore();
 
+  canvas.restore();
+}
+
+// Big soft patches for the piebald colour: (centre, width, height, turn).
+// They keep clear of the eyes, cheeks and mouth, so none is half covered.
+const _headPatches = [
+  (Offset(116, 106), 50.0, 32.0, -0.4),
+  (Offset(250, 122), 30.0, 22.0, 0.4),
+  (Offset(180, 95), 22.0, 14.0, 0.0),
+];
+const _bodyPatches = [
+  (Offset(146, 286), 40.0, 56.0, 0.2),
+  (Offset(212, 344), 36.0, 26.0, -0.3),
+  (Offset(200, 258), 18.0, 14.0, 0.0),
+];
+
+void _patches(Canvas canvas, AxoMorph morph, Path within, List<(Offset, double, double, double)> spots) {
+  if (morph.pattern != AxoPattern.patches) return;
+  canvas.save();
+  canvas.clipPath(within);
+  final paint = Paint()..color = morph.accent;
+  for (final (c, w, h, turn) in spots) {
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(turn);
+    canvas.drawOval(Rect.fromCenter(center: Offset.zero, width: w, height: h), paint);
+    canvas.restore();
+  }
   canvas.restore();
 }
 
@@ -216,10 +369,10 @@ void _gills(Canvas canvas, AxoGeometry g, Paint paint, AxoPose pose) {
 
 const _ink = Color(0xFF16141C);
 
-void _eyes(Canvas canvas, AxoGeometry g, AxoMorph morph, AxoPose pose) {
-  if (pose.happyEyes) {
+void _eyes(Canvas canvas, AxoGeometry g, Paint lid, AxoPose pose, Color ink, {bool happy = false}) {
+  if (pose.happyEyes || happy) {
     final arc = Paint()
-      ..color = _ink
+      ..color = ink
       ..style = PaintingStyle.stroke
       ..strokeWidth = 10
       ..strokeCap = StrokeCap.round;
@@ -232,9 +385,8 @@ void _eyes(Canvas canvas, AxoGeometry g, AxoMorph morph, AxoPose pose) {
   const r = AxoGeometry.eyeRadius;
   final look = Offset(pose.gaze.dx.clamp(-7.0, 7.0), pose.gaze.dy.clamp(-5.0, 5.0));
   final white = Paint()..color = Colors.white;
-  final lid = Paint()..color = morph.body;
   final lash = Paint()
-    ..color = _ink
+    ..color = ink
     ..style = PaintingStyle.stroke
     ..strokeWidth = 4.5
     ..strokeCap = StrokeCap.round;
@@ -244,7 +396,7 @@ void _eyes(Canvas canvas, AxoGeometry g, AxoMorph morph, AxoPose pose) {
     (AxoGeometry.eyeRight, Offset(-7.24, -2.84), Offset(10.17, 10.03)),
   ]) {
     final c = eye + look * 0.55;
-    canvas.drawCircle(c, r, Paint()..color = _ink);
+    canvas.drawCircle(c, r, Paint()..color = ink);
     // The shines slide further than the eye, which reads as the eye turning.
     final shine = c + look * 0.5;
     canvas.drawCircle(shine + big, 14.43, white);
@@ -286,29 +438,74 @@ void _eyes(Canvas canvas, AxoGeometry g, AxoMorph morph, AxoPose pose) {
           Path()
             ..moveTo(c.dx - r + inset + 1, upper + 1)
             ..quadraticBezierTo(c.dx, upper + dip * 2 + 1, c.dx + r - inset - 1, upper + 1),
-          lash..color = _ink.withValues(alpha: ((shut - 0.55) / 0.3).clamp(0.0, 1.0)),
+          lash..color = ink.withValues(alpha: ((shut - 0.55) / 0.3).clamp(0.0, 1.0)),
         );
       }
     }
   }
 }
 
-void _freckles(Canvas canvas, AxoMorph morph, List<Offset> spots, double time, int seed) {
-  switch (morph.freckles) {
-    case Freckles.none:
-      return;
-    case Freckles.spots:
-      final paint = Paint()..color = morph.freckleColor;
-      for (final (i, p) in spots.indexed) {
-        canvas.drawCircle(p, 3.2 + ((i + seed) % 3) * 0.9, paint);
-      }
-    case Freckles.stars:
-      for (final (i, p) in spots.indexed) {
-        final twinkle = 0.55 + 0.45 * math.sin(time * 2.2 + i * 1.7 + seed);
-        _star(canvas, p, 4.5 + ((i + seed) % 3) * 1.2, morph.freckleColor.withValues(alpha: twinkle));
-      }
+/// The twinkling stars that come with the Galaxy colour, kept on the skin.
+void _patternStars(Canvas canvas, AxoMorph morph, Path within, List<Offset> spots, double time, int seed) {
+  if (morph.pattern != AxoPattern.stars) return;
+  canvas.save();
+  canvas.clipPath(within);
+  for (final (i, p) in spots.indexed) {
+    final twinkle = 0.55 + 0.45 * math.sin(time * 2.2 + i * 1.7 + seed);
+    _star(canvas, p, 4.5 + ((i + seed) % 3) * 1.2, morph.accent.withValues(alpha: twinkle));
+  }
+  canvas.restore();
+}
+
+/// Spots or stars worn on the skin, clipped to [within] so a spot at the
+/// edge is cut by the outline instead of hanging off it.
+void _markings(Canvas canvas, _Skin skin, AxoOutfit outfit, Path within, List<Offset> spots, double time, int seed) {
+  final item = outfit[AxoSlot.skin];
+  if (item != Accessory.spots && item != Accessory.stars) return;
+  final color = skin.markingColor(item!);
+  canvas.save();
+  canvas.clipPath(within);
+  for (final (i, p) in spots.indexed) {
+    if (item == Accessory.stars) {
+      final twinkle = 0.6 + 0.4 * math.sin(time * 2.2 + i * 1.7 + seed);
+      _star(canvas, p, 5.5 + ((i + seed) % 3) * 1.4, color.withValues(alpha: twinkle));
+    } else {
+      canvas.drawCircle(p, 4.2 + ((i + seed) % 3) * 1.5, Paint()..color = color);
+    }
+  }
+  canvas.restore();
+}
+
+/// Freckles sit on the cheeks, over the blush.
+void _cheekFreckles(Canvas canvas, _Skin skin, AxoOutfit outfit) {
+  if (outfit[AxoSlot.skin] != Accessory.freckles) return;
+  final paint = Paint()..color = skin.markingColor(Accessory.freckles);
+  for (final (i, p) in _frecklePoints.indexed) {
+    canvas.drawCircle(p, 2.2 + (i % 2) * 0.5, paint);
   }
 }
+
+const _frecklePoints = [
+  Offset(97, 188),
+  Offset(106, 182),
+  Offset(115, 188),
+  Offset(103, 195),
+  Offset(112, 196),
+  Offset(229, 186),
+  Offset(238, 181),
+  Offset(247, 187),
+  Offset(233, 194),
+  Offset(242, 195),
+];
+
+/// Spots down the tail, from its root towards the tip.
+final List<Offset> _tailSpots = () {
+  final b = AxoGeometry.instance.tail.getBounds();
+  return [
+    for (final (i, t) in const [0.22, 0.38, 0.52, 0.66, 0.8].indexed)
+      Offset(b.left + b.width * t, b.bottom - b.height * t) + Offset(i.isEven ? -5 : 5, i.isEven ? -4 : 4),
+  ];
+}();
 
 /// A four-pointed sparkle.
 void _star(Canvas canvas, Offset c, double r, Color color) {
@@ -372,6 +569,31 @@ void _accessory(Canvas canvas, Accessory item, AxoPose pose) {
       _bandana(canvas);
     case Accessory.scarf:
       _scarf(canvas);
+    case Accessory.catEars:
+      _catEars(canvas);
+    case Accessory.halo:
+      _halo(canvas, pose);
+    case Accessory.wizardHat:
+      _wizardHat(canvas);
+    case Accessory.flowerClip:
+      _flowerClip(canvas);
+    case Accessory.starGlasses:
+      _starGlasses(canvas);
+    case Accessory.catEyeGlasses:
+      _catEyeGlasses(canvas);
+    case Accessory.goggles:
+      _goggles(canvas);
+    case Accessory.monocle:
+      _monocle(canvas);
+    case Accessory.pearls:
+      _pearls(canvas);
+    case Accessory.lei:
+      _lei(canvas);
+    case Accessory.medal:
+      _medal(canvas);
+    // Markings are drawn with the skin, not on top of it.
+    case Accessory.spots || Accessory.freckles || Accessory.stars:
+      break;
   }
 }
 
@@ -785,4 +1007,199 @@ void _scarf(Canvas canvas) {
     _line(0xEEFFFFFF, 5),
   );
   canvas.restore();
+}
+
+void _catEars(Canvas canvas) {
+  for (final side in const [-1.0, 1.0]) {
+    canvas.save();
+    canvas.translate(172 + side * 52, 92);
+    canvas.rotate(side * 0.38);
+    canvas.drawPath(
+      Path()
+        ..moveTo(-21, 10)
+        ..quadraticBezierTo(-17, -22, -4, -36)
+        ..quadraticBezierTo(0, -40, 4, -36)
+        ..quadraticBezierTo(17, -22, 21, 10)
+        ..close(),
+      _fill(0xFF5E5A6B),
+    );
+    canvas.drawPath(
+      Path()
+        ..moveTo(-11, 6)
+        ..quadraticBezierTo(-9, -15, -1, -25)
+        ..quadraticBezierTo(0, -27, 1, -25)
+        ..quadraticBezierTo(9, -15, 11, 6)
+        ..close(),
+      _fill(0xFFFFB3C7),
+    );
+    canvas.restore();
+  }
+}
+
+void _halo(Canvas canvas, AxoPose pose) {
+  final bob = 3 * math.sin(pose.time * 1.8);
+  final ring = Rect.fromCenter(center: Offset(172, 50 + bob), width: 112, height: 26);
+  canvas.drawOval(ring.inflate(5), _line(0x55FFE58A, 8));
+  canvas.drawOval(ring, _line(0xFFFFD45C, 7));
+  canvas.drawArc(ring.deflate(1), 3.5, 1.2, false, _line(0xCCFFFFFF, 2.5));
+}
+
+void _wizardHat(Canvas canvas) {
+  canvas.drawOval(Rect.fromCenter(center: const Offset(172, 100), width: 164, height: 30), _fill(0xFF6A4BB0));
+  final cone = Path()
+    ..moveTo(128, 100)
+    ..lineTo(160, 34)
+    ..quadraticBezierTo(176, 2, 214, 12)
+    ..quadraticBezierTo(188, 22, 182, 44)
+    ..lineTo(216, 100)
+    ..quadraticBezierTo(172, 108, 128, 100)
+    ..close();
+  canvas.drawPath(cone, _fill(0xFF7E5BC4));
+  canvas.save();
+  canvas.clipPath(cone);
+  canvas.drawRect(const Rect.fromLTRB(120, 84, 224, 97), _fill(0xFFFFD45C));
+  canvas.restore();
+  _star(canvas, const Offset(160, 66), 8, const Color(0xFFFFE07A));
+  _star(canvas, const Offset(190, 54), 5.5, const Color(0xFFFFE07A));
+  _star(canvas, const Offset(178, 76), 4, const Color(0xFFFFF3C4));
+  canvas.drawCircle(const Offset(213, 13), 5, _fill(0xFFFFD45C));
+}
+
+void _flowerClip(Canvas canvas) {
+  const c = Offset(226, 100);
+  final leaf = _fill(0xFF6CC58A);
+  for (final a in const [0.6, 2.2]) {
+    canvas.save();
+    canvas.translate(c.dx, c.dy);
+    canvas.rotate(a);
+    canvas.drawOval(Rect.fromCenter(center: const Offset(20, 0), width: 22, height: 10), leaf);
+    canvas.restore();
+  }
+  for (var i = 0; i < 5; i++) {
+    final a = i * 2 * math.pi / 5 - math.pi / 2;
+    canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * 11, 10, _fill(0xFFFF8A80));
+  }
+  canvas.drawCircle(c, 8, _fill(0xFFFFC2B8));
+  canvas.drawCircle(c, 4.5, _fill(0xFFF7C94B));
+  canvas.drawCircle(c + const Offset(-8, -12), 3, _fill(0x88FFFFFF));
+}
+
+Path _starShape(Offset c, double outer, double inner) {
+  final path = Path();
+  for (var i = 0; i < 10; i++) {
+    final a = -math.pi / 2 + i * math.pi / 5;
+    final r = i.isEven ? outer : inner;
+    final p = c + Offset(math.cos(a), math.sin(a)) * r;
+    i == 0 ? path.moveTo(p.dx, p.dy) : path.lineTo(p.dx, p.dy);
+  }
+  return path..close();
+}
+
+void _starGlasses(Canvas canvas) {
+  final frame = _line(0xFFF5B82E, 5)..strokeJoin = StrokeJoin.round;
+  for (final e in _eyeCentres) {
+    final star = _starShape(e + const Offset(0, 4), 42, 24);
+    canvas.drawPath(star, _fill(0x55FFD45C));
+    canvas.drawPath(star, frame);
+  }
+  canvas.drawPath(
+    Path()
+      ..moveTo(160, 150)
+      ..quadraticBezierTo(171.6, 140, 183, 150),
+    frame,
+  );
+  _temples(canvas, frame);
+}
+
+void _catEyeGlasses(Canvas canvas) {
+  final frame = _line(0xFFE8578A, 5.5)..strokeJoin = StrokeJoin.round;
+  for (final (e, side) in [(AxoGeometry.eyeLeft, -1.0), (AxoGeometry.eyeRight, 1.0)]) {
+    final o = side; // which way the wing points: outwards
+    final lens = Path()
+      ..moveTo(e.dx + o * 34, e.dy - 12)
+      ..quadraticBezierTo(e.dx + o * 46, e.dy - 32, e.dx + o * 26, e.dy - 25)
+      ..lineTo(e.dx - o * 24, e.dy - 24)
+      ..quadraticBezierTo(e.dx - o * 33, e.dy - 24, e.dx - o * 33, e.dy - 12)
+      ..quadraticBezierTo(e.dx - o * 33, e.dy + 24, e.dx, e.dy + 25)
+      ..quadraticBezierTo(e.dx + o * 34, e.dy + 24, e.dx + o * 34, e.dy - 12)
+      ..close();
+    canvas.drawPath(lens, _fill(0x22FFFFFF));
+    canvas.drawPath(lens, frame);
+    canvas.drawCircle(Offset(e.dx + o * 36, e.dy - 26), 3.2, _fill(0xFFFFF3C4));
+  }
+  canvas.drawPath(
+    Path()
+      ..moveTo(161, 145)
+      ..quadraticBezierTo(171.6, 137, 182, 145),
+    frame,
+  );
+  _temples(canvas, frame);
+}
+
+void _goggles(Canvas canvas) {
+  canvas.drawLine(const Offset(84, 150), const Offset(260, 150), _line(0xFF26B5C7, 9));
+  for (final e in _eyeCentres) {
+    final lens = Rect.fromCenter(center: e + const Offset(0, 2), width: 70, height: 58);
+    canvas.drawOval(lens, _fill(0x5583D8FF));
+    canvas.drawOval(lens, _line(0xFF1B8FA0, 6.5));
+    canvas.drawArc(lens.deflate(9), 3.5, 1.0, false, _line(0xAAFFFFFF, 4));
+  }
+  canvas.drawRRect(RRect.fromLTRBR(162, 146, 182, 156, const Radius.circular(4)), _fill(0xFF1B8FA0));
+}
+
+void _monocle(Canvas canvas) {
+  const e = AxoGeometry.eyeRight;
+  final gold = _line(0xFFD4A43A, 5);
+  canvas.drawCircle(e, 33, _fill(0x22FFFFFF));
+  canvas.drawCircle(e, 33, gold);
+  canvas.drawArc(Rect.fromCircle(center: e, radius: 24), 3.6, 0.9, false, _line(0x99FFFFFF, 4));
+  canvas.drawPath(
+    Path()
+      ..moveTo(e.dx + 26, e.dy + 21)
+      ..cubicTo(e.dx + 40, e.dy + 50, e.dx + 30, e.dy + 72, e.dx + 12, e.dy + 82),
+    _line(0xFFD4A43A, 2),
+  );
+}
+
+/// Points along the neckline, dipping in the middle like a necklace.
+List<Offset> _necklace(int n, {double dip = 20}) => [
+  for (var i = 0; i < n; i++) Offset(126 + 92 * i / (n - 1), 231 + dip * math.sin(math.pi * i / (n - 1))),
+];
+
+void _pearls(Canvas canvas) {
+  for (final p in _necklace(13)) {
+    canvas.drawCircle(p, 6.2, _fill(0xFFFDF7F2));
+    canvas.drawCircle(p, 6.2, _line(0xFFE6D8D2, 1.2));
+    canvas.drawCircle(p + const Offset(-2, -2), 1.8, _fill(0xFFFFFFFF));
+  }
+}
+
+void _lei(Canvas canvas) {
+  final points = _necklace(9, dip: 22);
+  final leaf = _fill(0xFF6CC58A);
+  for (var i = 0; i < points.length - 1; i++) {
+    final mid = Offset.lerp(points[i], points[i + 1], 0.5)!;
+    canvas.drawOval(Rect.fromCenter(center: mid + const Offset(0, 5), width: 11, height: 6), leaf);
+  }
+  const petals = [0xFFFFB3C7, 0xFFFFE07A, 0xFFFFF6EE, 0xFFC9B6FF];
+  for (final (i, c) in points.indexed) {
+    final paint = _fill(petals[i % petals.length]);
+    for (var k = 0; k < 5; k++) {
+      final a = k * 2 * math.pi / 5 + i;
+      canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * 5, 5, paint);
+    }
+    canvas.drawCircle(c, 3, _fill(0xFFF7A93B));
+  }
+}
+
+void _medal(Canvas canvas) {
+  final ribbon = _line(0xFF4C7FE0, 10)..strokeCap = StrokeCap.butt;
+  canvas.drawLine(const Offset(150, 230), const Offset(168, 266), ribbon);
+  canvas.drawLine(const Offset(194, 230), const Offset(176, 266), ribbon);
+  final stripe = _line(0xFFE9505A, 3)..strokeCap = StrokeCap.butt;
+  canvas.drawLine(const Offset(150, 230), const Offset(168, 266), stripe);
+  canvas.drawLine(const Offset(194, 230), const Offset(176, 266), stripe);
+  canvas.drawCircle(const Offset(172, 276), 14, _fill(0xFFF7C948));
+  canvas.drawCircle(const Offset(172, 276), 10, _fill(0xFFE9B232));
+  _star(canvas, const Offset(172, 276), 7, const Color(0xFFFFF3C4));
 }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wellnessmate/core/axo/axo_morph.dart';
 import 'package:wellnessmate/core/axo/axo_outfit.dart';
+import 'package:wellnessmate/core/axo/axo_painter.dart';
 import 'package:wellnessmate/features/room/furniture.dart';
 import 'package:wellnessmate/features/goals/goal.dart';
 import 'package:wellnessmate/features/journal/journal_entry.dart';
@@ -91,9 +92,11 @@ void main() {
     });
   });
 
-  test('unknown morphs fall back to Mist, and the first five are free', () {
+  test('unknown morphs fall back to Mist; grey, pink and green are the base colours', () {
     expect(AxoMorph.fromStored('nonsense'), AxoMorph.mist);
-    expect(AxoMorph.starters, [AxoMorph.mist, AxoMorph.blossom, AxoMorph.sunny, AxoMorph.lilac, AxoMorph.moss]);
+    expect(AxoMorph.starters, [AxoMorph.mist, AxoMorph.blossom, AxoMorph.moss]);
+    // Older colours still read back.
+    expect(AxoMorph.fromStored('galaxy'), AxoMorph.galaxy);
   });
 
   group('profile extras', () {
@@ -135,6 +138,53 @@ void main() {
       expect(outfit.without(AxoSlot.face)[AxoSlot.face], isNull);
       final room = RoomSetup.starter.placing(Furniture.clock).clearing(RoomSlot.floor);
       expect(RoomSetup.fromMap(room.toMap()), room);
+    });
+  });
+
+  group('Paint and markings', () {
+    test('markings are worn on the skin, alongside a hat', () {
+      final outfit = AxoOutfit.none.wearing(Accessory.bow).wearing(Accessory.spots);
+      expect(outfit[AxoSlot.skin], Accessory.spots);
+      expect(outfit[AxoSlot.head], Accessory.bow);
+      expect(outfit.wearing(Accessory.freckles)[AxoSlot.skin], Accessory.freckles);
+    });
+
+    test('paint survives a round trip, and changing clothes keeps it', () {
+      final outfit = AxoOutfit.none
+          .painting(AxoPart.gills, AxoPaint.sage)
+          .painting(AxoPart.eyes, AxoPaint.sky)
+          .wearing(Accessory.crown);
+      expect(AxoOutfit.fromMap(outfit.toMap()), outfit);
+      expect(outfit.without(AxoSlot.head).paintOf(AxoPart.gills), AxoPaint.sage);
+      expect(outfit.paintOnly.items, isEmpty);
+      expect(outfit.paintOnly.paintOf(AxoPart.eyes), AxoPaint.sky);
+    });
+
+    test('taking paint off writes every part, so a merged save clears it', () {
+      final painted = AxoOutfit.none.painting(AxoPart.tail, AxoPaint.coral);
+      final cleared = painted.painting(AxoPart.tail, null);
+      expect(cleared.painted, isFalse);
+      final paint = cleared.toMap()['paint']! as Map;
+      expect(paint.keys, containsAll(AxoPart.values.map((p) => p.name)));
+      expect(paint['tail'], isNull);
+      expect(painted.unpainted().painted, isFalse);
+    });
+
+    test('unknown paint and parts are ignored', () {
+      final outfit = AxoOutfit.fromMap({
+        'paint': {'gills': 'glitter', 'wings': 'sage', 'tail': 'coral'},
+      });
+      expect(outfit.paintOf(AxoPart.gills), isNull);
+      expect(outfit.paintOf(AxoPart.tail), AxoPaint.coral);
+      expect(AxoOutfit.fromMap({'paint': 'pink'}).painted, isFalse);
+    });
+
+    test("a part's own colour comes from the morph", () {
+      expect(ownColour(AxoMorph.blossom, AxoPart.gills), AxoMorph.blossom.gill);
+      expect(ownColour(AxoMorph.blossom, AxoPart.eyes), AxoMorph.blossom.eye);
+      expect(ownColour(AxoMorph.moss, AxoPart.tongue), AxoMorph.moss.tongue);
+      // Morphs without their own eye colour keep the near-black eyes.
+      expect(ownColour(AxoMorph.mist, AxoPart.eyes).computeLuminance(), lessThan(0.05));
     });
   });
 }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -17,6 +17,11 @@ import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/wm.dart';
 import '../../core/widgets/wm_icons.dart';
+import '../auth/auth_repository.dart';
+import '../care/care.dart';
+import '../friends/friends_repository.dart';
+import '../care/care_sheet.dart';
+import '../journal/journal_entry.dart';
 import '../profile/profile_repository.dart';
 import '../profile/user_profile.dart';
 import '../room/furniture.dart';
@@ -29,6 +34,9 @@ import 'goal.dart';
 import 'goal_look.dart';
 import 'goal_logic.dart';
 import 'goal_repository.dart';
+import 'habit_sheets.dart';
+import 'habits.dart';
+import '../../core/theme/comfort_settings.dart';
 
 /// Home: your axolotl's room, today's goals, and the bar along the bottom.
 class TodayScreen extends ConsumerStatefulWidget {
@@ -44,6 +52,60 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   String? _bubble;
   Timer? _bubbleTimer;
   bool _greeted = false;
+
+  /// With one goal at a time on, the rest of the list was asked for.
+  bool _showAll = false;
+
+  /// A gift or graduation sheet is up.
+  bool _sheetUp = false;
+
+  /// One thing at a time: a gift for showing up, else a goal that has
+  /// become a habit. Each is offered once.
+  Future<void> _offerMilestones() async {
+    if (_sheetUp || !mounted || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+    final stats = ref.read(petStatsProvider).value;
+    final profile = ref.read(profileProvider).value;
+    if (stats == null || profile == null) return;
+    final seen = ref.read(giftsSeenProvider);
+    final fresh = giftsEarned(stats.activeDays).where((g) => g.giftAt! > seen).toList();
+    if (fresh.isNotEmpty) {
+      _sheetUp = true;
+      ref.read(giftsSeenProvider.notifier).set(fresh.last.giftAt!);
+      Buzz.medium();
+      await showGiftSheet(context, fresh, shownUp: stats.activeDays, profile: profile);
+      _sheetUp = false;
+      return;
+    }
+    final offered = ref.read(graduationOfferedProvider);
+    final ready = ref.read(readyToGraduateProvider).where((g) => !offered.contains(g.id));
+    if (ready.isNotEmpty) {
+      _sheetUp = true;
+      ref.read(graduationOfferedProvider.notifier).add(ready.first.id);
+      await _graduate(ready.first);
+      _sheetUp = false;
+    }
+  }
+
+  Future<void> _graduate(Goal goal) async {
+    final days = ref.read(allDaysProvider).value ?? const <DayRecord>[];
+    final count = daysDoneRecently(goal.id, days, ref.read(todayProvider));
+    final yes = await showGraduateSheet(context, goal, count, petName: _petName);
+    if (yes != true || !mounted) return;
+    Buzz.medium();
+    _axo.currentState?.celebrate();
+    _say('"${goal.title}" is all yours now. I\'m so proud of you!');
+    final repo = ref.read(goalRepositoryProvider);
+    repo.graduate(goal).catchError((Object e, StackTrace stack) => _failed(e, stack));
+    showMessage(
+      context,
+      '"${goal.title}" graduated to your habits',
+      above: _aboveBar,
+      action: SnackBarAction(
+        label: 'Undo',
+        onPressed: () => repo.graduate(goal, back: true).catchError((Object e, StackTrace stack) => _failed(e, stack)),
+      ),
+    );
+  }
 
   @override
   void dispose() {
@@ -64,7 +126,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
   // screen never waits on the network. Failures are reported, not awaited.
 
   void _complete(DayGoal item, List<DayGoal> all) {
-    HapticFeedback.lightImpact();
+    Buzz.light();
     _axo.currentState?.celebrate();
     final done = all.where((g) => g.done).length + 1;
     _say(axoLine(_petName, done, all.length));
@@ -123,17 +185,108 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     _ => UserProfile.defaultPetName,
   };
 
+  /// Opens the care sheet and acts out whatever was picked.
+  Future<void> _openCare() async {
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    final choice = await showCareSheet(context);
+    if (!mounted || choice == null) return;
+    if (choice == CareChoice.breathe) {
+      context.push(Routes.breathe);
+      return;
+    }
+    _care(needFor(choice)!);
+  }
+
+  void _care(Need need) {
+    Buzz.light();
+    final axo = _axo.currentState;
+    switch (need) {
+      case Need.snack:
+        axo?.eat();
+      case Need.bath:
+        axo?.bathe();
+      case Need.play:
+        axo?.play();
+    }
+    _say(need.line);
+    final uid = ref.read(currentUidProvider);
+    if (uid != null) {
+      ref.read(profileRepositoryProvider).care(uid, need).catchError((Object e, StackTrace stack) => _failed(e, stack));
+    }
+  }
+
+  void _checkIn(Mood mood) {
+    Buzz.select();
+    final day = ref.read(todayProvider);
+    ref
+        .read(goalRepositoryProvider)
+        .setMood(day, mood.name)
+        .catchError((Object e, StackTrace stack) => _failed(e, stack));
+    _say(moodLine(mood));
+    if (mood == Mood.loving || mood == Mood.happy) _axo.currentState?.play();
+  }
+
+  void _setRest(bool rest) {
+    final day = ref.read(todayProvider);
+    ref.read(goalRepositoryProvider).setRest(day, rest).catchError((Object e, StackTrace stack) => _failed(e, stack));
+    if (rest) _say('Rest day it is. I\'ll nap with you.');
+  }
+
   void _tapAxo() {
     final drops = ref.read(dropsProvider) ?? 0;
     if (!ref.read(shopVisitedProvider) && drops >= 60) {
-      _say('Psst... tap your drops up there to visit the shop!');
+      _say('Psst... tap your drops up there to visit the market!');
     } else {
       _say(tapLine(DateTime.now().millisecond));
     }
   }
 
+  final _shownCheers = <String>{};
+  Map<String, Object?>? _publishedCard;
+
+  /// A cheer from a friend: the axolotl passes it on, then it's cleared.
+  void _receive(List<ReceivedCheer> cheers) {
+    final uid = ref.read(currentUidProvider);
+    for (final c in cheers) {
+      if (!_shownCheers.add(c.id)) continue;
+      _say('${c.fromName} sent you ${c.kind.label}: ${c.kind.message}');
+      _axo.currentState?.celebrate();
+      if (uid != null) {
+        ref.read(friendsRepositoryProvider).clearCheer(uid, c.id).catchError((Object e, StackTrace s) => _failed(e, s));
+      }
+      break;
+    }
+  }
+
+  /// Friends see your axolotl as it is now: republished when it changes,
+  /// and only once you've opened Friends (that's when you get a code).
+  void _refreshCard() {
+    final uid = ref.read(currentUidProvider);
+    final profile = ref.read(profileProvider).value;
+    final stats = ref.read(petStatsProvider).value;
+    if (uid == null || profile?.friendCode == null || stats == null) return;
+    final card = FriendCard.of(profile!, streak: stats.streak, weekDays: stats.weekDays);
+    final map = card.toMap();
+    if (_publishedCard != null && mapEquals(map, _publishedCard)) return;
+    _publishedCard = map;
+    ref
+        .read(friendsRepositoryProvider)
+        .publish(uid, card)
+        .catchError((Object e, StackTrace s) => reportError(null, e, s));
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Cheers wait until home is on screen, so none plays unseen.
+    final cheers = ref.watch(cheersProvider).value;
+    if (cheers != null && cheers.isNotEmpty && (ModalRoute.of(context)?.isCurrent ?? true)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _receive(cheers);
+      });
+    }
+    ref.listen(profileProvider, (_, _) => _refreshCard());
+    ref.listen(petStatsProvider, (_, _) => _refreshCard());
+    WidgetsBinding.instance.addPostFrameCallback((_) => _offerMilestones());
     final profile = switch (ref.watch(profileProvider)) {
       AsyncData(value: final UserProfile p) => p,
       _ => null,
@@ -147,17 +300,30 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
     final left = items.where((g) => !g.done).toList();
     final doneCount = items.length - left.length;
     final petName = profile?.petName ?? UserProfile.defaultPetName;
+    final today = ref.watch(todayProvider);
+    final record = ref.watch(dayRecordProvider(today)).value;
+    final restDay = record?.rest ?? false;
+    final wants = profile?.care.wants(now);
+    final skippedCheckIn = ref.watch(checkInSkippedProvider) == today;
     final morph = profile?.morph ?? AxoMorph.mist;
     final outfit = profile?.outfit ?? AxoOutfit.none;
 
+    final comfort = ref.watch(comfortProvider);
     if (!_greeted && profile != null) {
       _greeted = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _say('${greetingFor(now)}, ${profile.name}!');
-      });
+      // A quiet axolotl doesn't speak first.
+      if (!comfort.quietAxo) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _say('${greetingFor(now)}, ${profile.name}!');
+        });
+      }
     }
 
     final wm = context.wm;
+    // The goals sit on the floor, so their heading takes a colour that reads
+    // on it: white on a dark floor.
+    final floor = RoomColors(wm, profile?.room ?? RoomSetup.starter).floor;
+    final onFloor = floor.computeLuminance() < 0.35 ? Colors.white : wm.deep;
     final media = MediaQuery.of(context);
     final barBottom = math.max(16.0, media.padding.bottom);
 
@@ -195,7 +361,7 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   child: JellyBuddy(scale: layout.scale),
                 ),
                 Positioned(
-                  left: feet.dx - axoWidth * 0.497,
+                  left: feet.dx - LivingAxo.headX(axoHeight),
                   top: axoTop,
                   child: LivingAxo(
                     key: _axo,
@@ -204,11 +370,20 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                     height: axoHeight,
                     semanticLabel: '$petName, your axolotl. Tap to say hi.',
                     excited: items.isNotEmpty && left.isEmpty,
-                    sleepy: now.hour >= 23 || now.hour < 6,
-                    shadow: RoomColors(wm).floorShade,
+                    sleepy: now.hour >= 23 || now.hour < 6 || restDay,
+                    shadow: RoomColors(wm, profile?.room ?? RoomSetup.starter).floorShade,
                     onTap: _tapAxo,
                   ),
                 ),
+
+                // When a need is low, a little thought bubble says so. Tap it
+                // to look after it straight away.
+                if (wants != null && _bubble == null && !comfort.quietAxo)
+                  Positioned(
+                    left: feet.dx + axoWidth * 0.3,
+                    top: axoTop - 6,
+                    child: _ThoughtBubble(need: wants, onTap: () => _care(wants)),
+                  ),
 
                 // What the axolotl says.
                 Positioned(
@@ -243,10 +418,29 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                       total: items.length,
                       petName: petName,
                       now: now,
+                      restDay: restDay,
+                      checkIn: record != null && record.mood == null && !skippedCheckIn && !restDay
+                          ? _CheckInCard(
+                              petName: petName,
+                              onMood: _checkIn,
+                              onSkip: () => ref.read(checkInSkippedProvider.notifier).skip(today),
+                            )
+                          : (_lowMood(record?.mood) && !restDay
+                                ? _GentleCard(
+                                    onBreathe: () => _open(Routes.breathe),
+                                    onRest: () => _setRest(true),
+                                  )
+                                : null),
                       bottomPadding: barBottom + 92,
                       onComplete: (item) => _complete(item, items),
                       onRename: (item) => _rename(item.goal),
                       onDelete: (item) => _delete(item.goal),
+                      onFocus: (item) => _open(Routes.focusOn(item.goal.id)),
+                      habits: {for (final g in ref.watch(readyToGraduateProvider)) g.id},
+                      onGraduate: (item) => _graduate(item.goal),
+                      oneAtATime: comfort.oneAtATime && !_showAll,
+                      onShowAll: () => setState(() => _showAll = true),
+                      ink: onFloor,
                     ),
                     _ => const Padding(
                       padding: EdgeInsets.only(top: 40),
@@ -272,15 +466,17 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   right: 12,
                   child: Row(
                     children: [
-                      _StreakChip(
-                        days: ref.watch(petStatsProvider).value?.streak,
-                        onTap: () => _open(Routes.profile),
-                      ),
-                      const SizedBox(width: 8),
+                      if (!comfort.hideStreaks) ...[
+                        _StreakChip(
+                          days: ref.watch(petStatsProvider).value?.streak,
+                          onTap: () => _open(Routes.profile),
+                        ),
+                        const SizedBox(width: 8),
+                      ],
                       _DropsPill(
                         drops: ref.watch(dropsProvider),
                         hint: !ref.watch(shopVisitedProvider),
-                        onTap: () => _open(Routes.shop),
+                        onTap: () => _open(Routes.market),
                       ),
                     ],
                   ),
@@ -293,7 +489,9 @@ class _TodayScreenState extends ConsumerState<TodayScreen> {
                   right: side,
                   child: _BottomBar(
                     onCalendar: () => _open(Routes.calendar),
+                    onMarket: () => _open(Routes.market),
                     onAdd: () => _open(Routes.newGoal),
+                    onCare: _openCare,
                     onProfile: () => _open(Routes.profile),
                   ),
                 ),
@@ -330,10 +528,224 @@ const _tapLines = [
   'Resting counts too.',
   'I like it when you visit.',
   'Jelly says hi too!',
-  'Fancy a new hat? The shop has lots.',
+  'Fancy a new hat? The market has lots.',
 ];
 
 String tapLine(int seed) => _tapLines[seed % _tapLines.length];
+
+bool _lowMood(String? mood) => mood == Mood.sad.name || mood == Mood.crying.name;
+
+/// What the axolotl says back when you share how you feel.
+String moodLine(Mood mood) => switch (mood) {
+  Mood.loving => 'Love that! Let\'s carry it gently through the day.',
+  Mood.happy => 'Yay! I\'m happy too.',
+  Mood.neutral => 'Okay is okay. Small steps today.',
+  Mood.sad => 'Thanks for telling me. One small thing is plenty today.',
+  Mood.crying => 'I\'m here with you. Want to breathe together, or rest?',
+};
+
+/// Remembers, per day, that the morning check-in was skipped.
+final checkInSkippedProvider = NotifierProvider<CheckInSkipped, String?>(CheckInSkipped.new);
+
+class CheckInSkipped extends Notifier<String?> {
+  static const _key = 'check_in_skipped';
+
+  @override
+  String? build() => ref.watch(sharedPreferencesProvider).getString(_key);
+
+  void skip(String day) {
+    state = day;
+    ref.read(sharedPreferencesProvider).setString(_key, day);
+  }
+}
+
+/// "How are you feeling today?", once a day, above the goals.
+class _CheckInCard extends StatelessWidget {
+  const _CheckInCard({required this.petName, required this.onMood, required this.onSkip});
+
+  final String petName;
+  final ValueChanged<Mood> onMood;
+  final VoidCallback onSkip;
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.wm;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(14, 10, 4, 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.08), blurRadius: 10, offset: const Offset(0, 3))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text('How are you feeling today?', style: wmTitle(16, wm.deep))),
+              IconTap(icon: Icons.close_rounded, label: 'Not today', size: 18, color: wm.pale, onPressed: onSkip),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                for (final mood in Mood.values)
+                  Semantics(
+                    button: true,
+                    label: mood.label,
+                    excludeSemantics: true,
+                    child: GestureDetector(
+                      onTap: () => onMood(mood),
+                      child: Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(color: wm.foam, borderRadius: BorderRadius.circular(14)),
+                        child: Image.asset(mood.asset, width: 34, height: 34),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// On a hard day: a gentle nudge towards a breather or a rest day.
+class _GentleCard extends StatelessWidget {
+  const _GentleCard({required this.onBreathe, required this.onRest});
+
+  final VoidCallback onBreathe;
+  final VoidCallback onRest;
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.wm;
+    Widget action(IconData icon, String label, Color color, VoidCallback onTap) => Expanded(
+      child: Material(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 18, color: color),
+                const SizedBox(width: 6),
+                Text(label, style: wmText(14, color, bold: true)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(22)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Go easy on yourself today', style: wmTitle(16, wm.deep)),
+          const SizedBox(height: 2),
+          Text('Hard days count too. One small thing is plenty.', style: wmText(13, wm.text)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              action(Icons.air_rounded, 'Breathe', const Color(0xFF2FBF98), onBreathe),
+              const SizedBox(width: 8),
+              action(Icons.bedtime_rounded, 'Rest day', const Color(0xFF6C6FE0), onRest),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A small thought bubble with the need the axolotl has in mind.
+class _ThoughtBubble extends StatefulWidget {
+  const _ThoughtBubble({required this.need, required this.onTap});
+
+  final Need need;
+  final VoidCallback onTap;
+
+  @override
+  State<_ThoughtBubble> createState() => _ThoughtBubbleState();
+}
+
+class _ThoughtBubbleState extends State<_ThoughtBubble> with SingleTickerProviderStateMixin {
+  late final _bob = AnimationController(vsync: this, duration: const Duration(seconds: 2));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!MediaQuery.disableAnimationsOf(context) && !_bob.isAnimating) _bob.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _bob.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final need = widget.need;
+    return Semantics(
+      button: true,
+      label: '${need.label}? ${need.verb}',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedBuilder(
+          animation: _bob,
+          builder: (context, child) => Transform.translate(offset: Offset(0, -4 * _bob.value), child: child),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(color: Colors.black.withValues(alpha: 0.08), blurRadius: 6, offset: const Offset(0, 2)),
+                  ],
+                ),
+                child: Icon(need.icon, size: 22, color: need.color),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 4, top: 2),
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(left: 0, top: 1),
+                child: Container(
+                  width: 6,
+                  height: 6,
+                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 /// A finger-sized tap target around a small icon.
 class _TapIcon extends StatelessWidget {
@@ -404,7 +816,7 @@ class _StreakChip extends StatelessWidget {
 }
 
 /// Your drops, top right. Bounces and shows "+10" when it goes up; a dot
-/// hints at the shop until it's been opened.
+/// hints at the market until it's been opened.
 class _DropsPill extends StatefulWidget {
   const _DropsPill({required this.drops, required this.hint, required this.onTap});
 
@@ -442,7 +854,7 @@ class _DropsPillState extends State<_DropsPill> with SingleTickerProviderStateMi
     final drops = widget.drops;
     return Semantics(
       button: true,
-      label: drops == null ? 'Drops. Open the shop' : '$drops drops. Open the shop',
+      label: drops == null ? 'Drops. Open the market' : '$drops drops. Open the market',
       excludeSemantics: true,
       child: GestureDetector(
         onTap: widget.onTap,
@@ -579,10 +991,18 @@ class _Goals extends StatelessWidget {
     required this.total,
     required this.petName,
     required this.now,
+    required this.restDay,
+    required this.checkIn,
     required this.bottomPadding,
     required this.onComplete,
     required this.onRename,
     required this.onDelete,
+    required this.onFocus,
+    required this.habits,
+    required this.onGraduate,
+    required this.oneAtATime,
+    required this.onShowAll,
+    required this.ink,
   });
 
   final List<DayGoal> left;
@@ -590,31 +1010,60 @@ class _Goals extends StatelessWidget {
   final int total;
   final String petName;
   final DateTime now;
+  final bool restDay;
+
+  /// The morning check-in, or a gentle nudge on a hard day.
+  final Widget? checkIn;
   final double bottomPadding;
   final ValueChanged<DayGoal> onComplete;
   final ValueChanged<DayGoal> onRename;
   final ValueChanged<DayGoal> onDelete;
+  final ValueChanged<DayGoal> onFocus;
+
+  /// Goals that have become habits and can graduate.
+  final Set<String> habits;
+  final ValueChanged<DayGoal> onGraduate;
+
+  /// Show only the next goal, with how many wait behind it.
+  final bool oneAtATime;
+  final VoidCallback onShowAll;
+
+  /// The heading's colour, chosen to read on the floor.
+  final Color ink;
 
   @override
   Widget build(BuildContext context) {
-    final wm = context.wm;
+    final shown = oneAtATime && left.length > 1 ? left.take(1).toList() : left;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ProgressCard(done: doneCount, total: total, petName: petName),
+        _ProgressCard(done: doneCount, total: total, petName: petName, restDay: restDay),
         const SizedBox(height: 14),
+        ?checkIn,
         if (left.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
-                Text(
-                  left.length == 1 ? '1 goal left!' : '${left.length} goals left!',
-                  style: wmTitle(18, wm.deep),
+                Expanded(
+                  child: Text(
+                    restDay
+                        ? 'Rest day'
+                        : (oneAtATime && left.length > 1
+                              ? 'Next up'
+                              : (left.length == 1 ? '1 goal left' : '${left.length} goals left')),
+                    style: wmTitle(18, ink),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-                const Spacer(),
-                Text(DateFormat('EEE, d MMM').format(now), style: wmText(13, Colors.white)),
+                if (restDay) ...[
+                  const SizedBox(width: 6),
+                  const Icon(Icons.bedtime_rounded, size: 18, color: Color(0xFF6C6FE0)),
+                ],
+                const SizedBox(width: 8),
+                Text(DateFormat('EEE, d MMM').format(now), style: wmText(13, ink.withValues(alpha: 0.8))),
               ],
             ),
           ),
@@ -628,15 +1077,30 @@ class _Goals extends StatelessWidget {
                 )
               : ListView.builder(
                   padding: EdgeInsets.fromLTRB(0, 2, 0, bottomPadding),
-                  itemCount: left.length,
+                  itemCount: shown.length + (shown.length < left.length ? 1 : 0),
                   itemBuilder: (context, index) {
-                    final item = left[index];
+                    if (index == shown.length) {
+                      final more = left.length - shown.length;
+                      return Center(
+                        child: TextButton(
+                          onPressed: onShowAll,
+                          child: Text(
+                            more == 1 ? '1 more after this · Show it' : '$more more after this · Show them',
+                            style: wmText(14, ink, bold: true),
+                          ),
+                        ),
+                      );
+                    }
+                    final item = shown[index];
                     return _GoalPill(
                       key: ValueKey(item.goal.id),
                       goal: item.goal,
                       onComplete: () => onComplete(item),
                       onRename: () => onRename(item),
                       onDelete: () => onDelete(item),
+                      onFocus: () => onFocus(item),
+                      habit: habits.contains(item.goal.id),
+                      onGraduate: () => onGraduate(item),
                     );
                   },
                 ),
@@ -678,11 +1142,12 @@ class _AllDone extends StatelessWidget {
 
 /// How today is going: the bar fills from the right as goals get done.
 class _ProgressCard extends StatelessWidget {
-  const _ProgressCard({required this.done, required this.total, required this.petName});
+  const _ProgressCard({required this.done, required this.total, required this.petName, required this.restDay});
 
   final int done;
   final int total;
   final String petName;
+  final bool restDay;
 
   @override
   Widget build(BuildContext context) {
@@ -693,80 +1158,75 @@ class _ProgressCard extends StatelessWidget {
     return Semantics(
       label: '$done of $total goals done today',
       excludeSemantics: true,
+      // As in the Figma design: a light card, the white bar across it with
+      // the stars and count at its left end, and the fill coming in from the
+      // right.
       child: Container(
-        height: 64,
-        decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: 0.65),
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(color: Colors.white.withValues(alpha: 0.9), width: 1.5),
-          boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.08), blurRadius: 14, offset: const Offset(0, 4))],
-        ),
+        height: 62,
+        decoration: BoxDecoration(color: wm.track, borderRadius: BorderRadius.circular(20)),
         child: Column(
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-              child: Row(
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: const BoxDecoration(color: Color(0xFFFFE3EC), shape: BoxShape.circle),
-                    child: Icon(
-                      complete ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                      size: 15,
-                      color: const Color(0xFFFF6FA0),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Container(
-                      height: 22,
-                      padding: const EdgeInsets.all(3),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(11),
-                        boxShadow: [
-                          BoxShadow(color: wm.deep.withValues(alpha: 0.06), blurRadius: 3, offset: const Offset(0, 1)),
+              child: Container(
+                height: 22,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(11)),
+                child: LayoutBuilder(
+                  builder: (context, c) {
+                    // The fill runs the whole bar, in from the right. Where it
+                    // passes under the stars and count they turn white: a
+                    // white copy is shown clipped to the fill.
+                    final target = progress == 0 ? 0.0 : math.max(16.0, c.maxWidth * progress);
+                    Widget label(Color color) => Row(
+                      children: [
+                        const SizedBox(width: 5),
+                        VectorIcon(WmIcon.sparkle, size: 12, color: color),
+                        const SizedBox(width: 4),
+                        Text('$done/$total', style: wmText(12, color, bold: true)),
+                      ],
+                    );
+                    return TweenAnimationBuilder<double>(
+                      tween: Tween(end: target),
+                      duration: const Duration(milliseconds: 500),
+                      curve: Curves.easeOutCubic,
+                      builder: (context, fill, _) => Stack(
+                        children: [
+                          Positioned.fill(child: label(wm.text)),
+                          Positioned(
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            width: fill,
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(colors: [wm.bar, wm.deep]),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              alignment: Alignment.topCenter,
+                              padding: const EdgeInsets.fromLTRB(6, 3, 6, 0),
+                              child: fill > 14
+                                  ? Container(
+                                      height: 3,
+                                      decoration: BoxDecoration(
+                                        color: Colors.white.withValues(alpha: 0.45),
+                                        borderRadius: BorderRadius.circular(2),
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                          ),
+                          Positioned.fill(
+                            child: ClipRect(
+                              clipper: _FromRight(fill),
+                              child: label(Colors.white),
+                            ),
+                          ),
                         ],
                       ),
-                      child: LayoutBuilder(
-                        builder: (context, c) {
-                          final fill = progress == 0 ? 0.0 : math.max(16.0, (c.maxWidth - 56) * progress);
-                          return Row(
-                            children: [
-                              const Spacer(),
-                              Text('$done/$total', style: wmText(12, wm.text, bold: true)),
-                              const SizedBox(width: 3),
-                              VectorIcon(WmIcon.sparkle, size: 12, color: wm.text),
-                              const SizedBox(width: 4),
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 500),
-                                curve: Curves.easeOutCubic,
-                                width: fill,
-                                height: 16,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(colors: [wm.bar, wm.deep]),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                alignment: Alignment.topCenter,
-                                padding: const EdgeInsets.fromLTRB(6, 3, 6, 0),
-                                child: fill > 14
-                                    ? Container(
-                                        height: 3,
-                                        decoration: BoxDecoration(
-                                          color: Colors.white.withValues(alpha: 0.45),
-                                          borderRadius: BorderRadius.circular(2),
-                                        ),
-                                      )
-                                    : null,
-                              ),
-                            ],
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+                    );
+                  },
+                ),
               ),
             ),
             const Spacer(),
@@ -775,7 +1235,7 @@ class _ProgressCard extends StatelessWidget {
               width: double.infinity,
               alignment: Alignment.center,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.7),
+                color: wm.foam,
                 borderRadius: const BorderRadius.vertical(bottom: Radius.circular(20)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -785,7 +1245,11 @@ class _ProgressCard extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      complete ? '$petName grew a little today!' : 'Finish your goals daily for $petName to grow',
+                      restDay
+                          ? 'Rest day. No goals needed, $petName is resting too.'
+                          : (complete
+                                ? '$petName grew a little today!'
+                                : 'Finish your goals daily for $petName to grow'),
                       style: wmText(11, wm.text),
                     ),
                     const SizedBox(width: 5),
@@ -803,7 +1267,7 @@ class _ProgressCard extends StatelessWidget {
 
 /// One goal: a coloured icon for what it's about, its reward, and a tick
 /// that bursts into sparkles before the goal leaves the list. The dots open
-/// rename and delete; swiping left deletes too.
+/// focus, rename and delete; swiping left deletes too.
 class _GoalPill extends StatefulWidget {
   const _GoalPill({
     super.key,
@@ -811,12 +1275,22 @@ class _GoalPill extends StatefulWidget {
     required this.onComplete,
     required this.onRename,
     required this.onDelete,
+    required this.onFocus,
+    this.habit = false,
+    required this.onGraduate,
   });
 
   final Goal goal;
+
+  /// Done most days for four weeks: offer to graduate it.
+  final bool habit;
+  final VoidCallback onGraduate;
   final VoidCallback onComplete;
   final VoidCallback onRename;
   final VoidCallback onDelete;
+
+  /// Opens the focus timer for this goal.
+  final VoidCallback onFocus;
 
   @override
   State<_GoalPill> createState() => _GoalPillState();
@@ -876,10 +1350,17 @@ class _GoalPillState extends State<_GoalPill> with SingleTickerProviderStateMixi
               PopupMenuButton<String>(
                 tooltip: 'More for "${goal.title}"',
                 padding: EdgeInsets.zero,
-                onSelected: (value) => value == 'rename' ? widget.onRename() : widget.onDelete(),
-                itemBuilder: (context) => const [
-                  PopupMenuItem(value: 'rename', child: Text('Rename')),
-                  PopupMenuItem(value: 'delete', child: Text('Delete')),
+                onSelected: (value) => switch (value) {
+                  'focus' => widget.onFocus(),
+                  'rename' => widget.onRename(),
+                  'graduate' => widget.onGraduate(),
+                  _ => widget.onDelete(),
+                },
+                itemBuilder: (context) => [
+                  if (widget.habit) const PopupMenuItem(value: 'graduate', child: Text("It's a habit now: graduate")),
+                  const PopupMenuItem(value: 'focus', child: Text('Focus on this')),
+                  const PopupMenuItem(value: 'rename', child: Text('Rename')),
+                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
                 child: SizedBox(
                   width: 24,
@@ -1008,32 +1489,41 @@ class _Burst extends CustomPainter {
 }
 
 class _BottomBar extends StatelessWidget {
-  const _BottomBar({required this.onCalendar, required this.onAdd, required this.onProfile});
+  const _BottomBar({
+    required this.onCalendar,
+    required this.onMarket,
+    required this.onAdd,
+    required this.onCare,
+    required this.onProfile,
+  });
 
   final VoidCallback onCalendar;
+  final VoidCallback onMarket;
   final VoidCallback onAdd;
+  final VoidCallback onCare;
   final VoidCallback onProfile;
 
   @override
   Widget build(BuildContext context) {
     final wm = context.wm;
-    Widget item(String label, WmIcon icon, VoidCallback onTap) => Semantics(
-      button: true,
-      label: label == 'Me' ? 'Your profile' : label,
-      excludeSemantics: true,
-      child: InkResponse(
-        onTap: onTap,
-        radius: 30,
-        child: SizedBox(
-          width: 64,
-          height: 64,
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              VectorIcon(icon, size: 26, color: Colors.white),
-              const SizedBox(height: 3),
-              Text(label, style: wmText(11, Colors.white.withValues(alpha: 0.9))),
-            ],
+    Widget item(String label, Widget icon, VoidCallback onTap, {String? semantics}) => Expanded(
+      child: Semantics(
+        button: true,
+        label: semantics ?? label,
+        excludeSemantics: true,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 30,
+          child: SizedBox(
+            height: 64,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                SizedBox(height: 26, child: Center(child: icon)),
+                const SizedBox(height: 3),
+                Text(label, style: wmText(11, Colors.white.withValues(alpha: 0.9))),
+              ],
+            ),
           ),
         ),
       ),
@@ -1047,7 +1537,7 @@ class _BottomBar extends StatelessWidget {
         children: [
           Container(
             height: 66,
-            padding: const EdgeInsets.symmetric(horizontal: 18),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [wm.bar, wm.deep],
@@ -1061,8 +1551,23 @@ class _BottomBar extends StatelessWidget {
               ],
             ),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [item('Calendar', WmIcon.calendar, onCalendar), item('Me', WmIcon.dashboard, onProfile)],
+              children: [
+                item('Calendar', const VectorIcon(WmIcon.calendar, size: 24, color: Colors.white), onCalendar),
+                item('Market', const VectorIcon(WmIcon.shop, size: 24, color: Colors.white), onMarket),
+                const SizedBox(width: 70),
+                item(
+                  'Care',
+                  const VectorIcon(WmIcon.care, size: 24, color: Colors.white),
+                  onCare,
+                  semantics: 'Care for your axolotl',
+                ),
+                item(
+                  'Me',
+                  const VectorIcon(WmIcon.dashboard, size: 24, color: Colors.white),
+                  onProfile,
+                  semantics: 'Your profile',
+                ),
+              ],
             ),
           ),
           // The add button sits up out of the bar.
@@ -1080,8 +1585,8 @@ class _BottomBar extends StatelessWidget {
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFFFFB3D1), Color(0xFFB4A8FA)],
+                    gradient: LinearGradient(
+                      colors: [Color.lerp(wm.base, Colors.white, 0.45)!, wm.bar],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
@@ -1102,4 +1607,17 @@ class _BottomBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Clips to the last [width] of the box, where the progress fill is.
+class _FromRight extends CustomClipper<Rect> {
+  const _FromRight(this.width);
+
+  final double width;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(size.width - width, 0, size.width, size.height);
+
+  @override
+  bool shouldReclip(_FromRight old) => old.width != width;
 }

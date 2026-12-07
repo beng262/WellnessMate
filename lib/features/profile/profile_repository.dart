@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/providers.dart';
 import '../../core/axo/axo_outfit.dart';
 import '../auth/auth_repository.dart';
+import '../care/care.dart';
 import '../room/furniture.dart';
 import '../shop/catalog.dart';
 import '../goals/goal.dart';
@@ -12,7 +13,7 @@ import 'user_profile.dart';
 
 /// Every collection under `users/{uid}`. Account deletion walks this list,
 /// so a new collection has to be added here too.
-const userCollections = ['tasks', 'days', 'diary_entries'];
+const userCollections = ['tasks', 'days', 'diary_entries', 'friendRequests', 'cheers'];
 
 class ProfileRepository {
   ProfileRepository(this._db);
@@ -63,6 +64,13 @@ class ProfileRepository {
     return _user(uid).set(_use(item, current), SetOptions(merge: true));
   }
 
+  /// Records that [need] was just looked after.
+  Future<void> care(String uid, Need need) {
+    return _user(uid).set({
+      'care': {need.field: FieldValue.serverTimestamp()},
+    }, SetOptions(merge: true));
+  }
+
   Future<void> setOutfit(String uid, AxoOutfit outfit) {
     return _user(uid).set({'outfit': outfit.toMap()}, SetOptions(merge: true));
   }
@@ -75,11 +83,24 @@ class ProfileRepository {
     if (item.morph != null) 'axoMorph': item.morph!.name,
     if (item.accessory != null) 'outfit': current.outfit.wearing(item.accessory!).toMap(),
     if (item.furniture != null) 'room': current.room.placing(item.furniture!).toMap(),
+    if (item.style != null) 'room': current.room.styled(item.style!).toMap(),
   };
 
   /// Deletes everything stored for [uid]. Runs before the sign-in account is
   /// removed, while the security rules still let this user write.
   Future<void> deleteAllData(String uid) async {
+    // Friends first: take yourself off each friend's list, then your code
+    // and the card friends could see.
+    final friends = await _user(uid).collection('friends').get();
+    for (final f in friends.docs) {
+      final batch = _db.batch();
+      batch.delete(_db.collection('users').doc(f.id).collection('friends').doc(uid));
+      batch.delete(f.reference);
+      await batch.commit();
+    }
+    final code = (await _user(uid).get()).data()?['friendCode'];
+    if (code is String) await _db.collection('friendCodes').doc(code).delete();
+    await _db.collection('publicProfiles').doc(uid).delete();
     for (final name in userCollections) {
       final collection = _user(uid).collection(name);
       while (true) {

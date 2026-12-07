@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Written to match tool/export_icons_test.dart. -->
+<resources>
+    <color name="ic_launcher_top">#FFCAE1FF</color>
+    <color name="ic_launcher_bottom">#FF8FC4FF</color>
+    <color name="splash_background">#FFCAE1FF</color>
+</resources>

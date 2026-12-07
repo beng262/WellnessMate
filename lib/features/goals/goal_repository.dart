@@ -90,8 +90,32 @@ class GoalRepository {
     return batch.commit();
   }
 
+  /// Saves how today feels.
+  Future<void> setMood(String day, String mood) {
+    return _days.doc(day).set({
+      'day': day,
+      'mood': mood,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  /// Makes [day] a rest day, or an ordinary one again.
+  Future<void> setRest(String day, bool rest) {
+    return _days.doc(day).set({
+      'day': day,
+      'rest': rest,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
   Future<void> rename(Goal goal, String title) {
     return _goals.doc(goal.id).set(goal.copyWith(title: title.trim()).toMap(), SetOptions(merge: true));
+  }
+
+  /// A goal that has become a habit leaves the daily list, or comes back
+  /// with [back]. Its history stays either way.
+  Future<void> graduate(Goal goal, {bool back = false}) {
+    return _goals.doc(goal.id).set(goal.copyWith(archived: !back).toMap(), SetOptions(merge: true));
   }
 
   /// Removes the goal from the list. Days it was done on keep their record.
@@ -150,7 +174,7 @@ final monthRecordsProvider = StreamProvider.family<Map<String, DayRecord>, Strin
 
 /// What the profile shows about you and your axolotl.
 class PetStats {
-  const PetStats({required this.streak, required this.goalsDone, required this.activeDays});
+  const PetStats({required this.streak, required this.goalsDone, required this.activeDays, this.weekDays = 0});
 
   final int streak;
 
@@ -159,6 +183,9 @@ class PetStats {
 
   /// Days with at least one goal finished.
   final int activeDays;
+
+  /// Active days among the last seven, today included.
+  final int weekDays;
 
   /// The axolotl grows a millimetre for every goal finished, from 2 cm up to
   /// a grown-up 30 cm.
@@ -181,9 +208,10 @@ final petStatsProvider = Provider<AsyncValue<PetStats>>((ref) {
         if (d.isActive) d.day,
     };
     return PetStats(
-      streak: currentStreak(active, today),
+      streak: gentleStreak(active, today),
       goalsDone: days.fold(0, (total, d) => total + d.done.length),
       activeDays: active.length,
+      weekDays: [for (var i = 0; i < 7; i++) shiftDay(today, -i)].where(active.contains).length,
     );
   });
 });

@@ -5,13 +5,13 @@ import '../../core/axo/axo_morph.dart';
 import '../../core/axo/axo_outfit.dart';
 import '../../core/theme/look_settings.dart';
 import '../../core/theme/wm_palette.dart';
-import '../../core/widgets/feedback.dart';
 import '../../core/widgets/wm.dart';
 import '../profile/profile_repository.dart';
 import '../room/furniture.dart';
 import '../room/room_scene.dart';
 
-/// Choose Theme: the six colour themes, and adjustments for the room picture.
+/// Theme: the six colour themes, and gentle adjustments for the room
+/// picture, saved as soon as a slider is let go.
 class ThemeScreen extends ConsumerStatefulWidget {
   const ThemeScreen({super.key});
 
@@ -22,148 +22,193 @@ class ThemeScreen extends ConsumerStatefulWidget {
 class _ThemeScreenState extends ConsumerState<ThemeScreen> {
   late LookSettings _draft = ref.read(lookSettingsProvider);
 
+  /// Saves the room adjustments once a slider is let go.
+  void _save() => ref.read(lookSettingsProvider.notifier).setBackground(_draft);
+
+  bool get _adjusted =>
+      _draft.brightness != 1 || _draft.contrast != 1 || _draft.saturation != 1 || _draft.hue != 0 || _draft.blur != 0;
+
   @override
   Widget build(BuildContext context) {
-    final look = ref.watch(lookSettingsProvider);
-    final current = look.theme;
+    final wm = context.wm;
+    final current = ref.watch(lookSettingsProvider).theme;
     final profile = ref.watch(profileProvider).value;
 
-    Widget slider(String label, double value, double min, double max, LookSettings Function(double) update) {
-      return Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Text(label, style: wmText(16, Colors.white)),
-                const Spacer(),
-                Text(value.toStringAsFixed(1), style: wmText(16, Colors.white.withValues(alpha: 0.8))),
-              ],
-            ),
-            SliderTheme(
+    Widget slider({
+      required IconData icon,
+      required String label,
+      required double value,
+      required double min,
+      required double max,
+      required LookSettings Function(double) update,
+    }) {
+      return Row(
+        children: [
+          Icon(icon, size: 20, color: wm.text),
+          const SizedBox(width: 8),
+          SizedBox(width: 82, child: Text(label, style: wmText(14, wm.deep))),
+          Expanded(
+            child: SliderTheme(
               data: SliderTheme.of(context).copyWith(
-                activeTrackColor: Colors.white,
-                inactiveTrackColor: Colors.white.withValues(alpha: 0.3),
+                activeTrackColor: wm.deep,
+                inactiveTrackColor: wm.track,
                 thumbColor: Colors.white,
-                overlayColor: Colors.white.withValues(alpha: 0.2),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                overlayColor: wm.deep.withValues(alpha: 0.12),
+                trackHeight: 6,
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 11, elevation: 3),
+                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
               ),
               child: Slider(
-                value: value,
+                value: value.clamp(min, max),
                 min: min,
                 max: max,
-                label: label,
+                semanticFormatterCallback: (v) => label,
                 onChanged: (v) => setState(() => _draft = update(v)),
+                onChangeEnd: (_) => _save(),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Choose Theme')),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [current.primary, current.secondary],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-          ),
-        ),
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
-          children: [
-            Text('App Themes', style: wmText(24, Colors.white, bold: true)),
-            const SizedBox(height: 20),
-            for (final theme in AppColorTheme.values)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 15),
-                child: _ThemeTile(
-                  theme: theme,
-                  selected: theme == current,
-                  onTap: () => ref.read(lookSettingsProvider.notifier).setTheme(theme),
-                ),
-              ),
-            const SizedBox(height: 25),
-            Text('Background Customization', style: wmText(24, Colors.white, bold: true)),
-            const SizedBox(height: 20),
-            Container(
-              height: 220,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(color: Colors.white, width: 2),
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(13),
-                child: RoomScene(
-                  setup: profile?.room ?? RoomSetup.starter,
-                  morph: profile?.morph ?? AxoMorph.mist,
-                  outfit: profile?.outfit ?? AxoOutfit.none,
-                  look: _draft.copyWith(theme: current),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            Container(
-              padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Column(
+      body: PageBackground(
+        child: SafeArea(
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
+            children: [
+              Row(
                 children: [
-                  slider('Brightness', _draft.brightness, 0.2, 2, (v) => _draft.copyWith(brightness: v)),
-                  slider('Contrast', _draft.contrast, 0.2, 2, (v) => _draft.copyWith(contrast: v)),
-                  slider('Saturation', _draft.saturation, 0, 2, (v) => _draft.copyWith(saturation: v)),
-                  slider('Hue', _draft.hue, 0, 360, (v) => _draft.copyWith(hue: v)),
-                  slider('Blur', _draft.blur, 0, 10, (v) => _draft.copyWith(blur: v)),
+                  BackArrowButton(onPressed: () => Navigator.of(context).maybePop()),
+                  const SizedBox(width: 8),
+                  Text('Theme', style: wmText(24, Colors.white, bold: true)),
                 ],
               ),
-            ),
-            const SizedBox(height: 16),
-            Row(
-              children: [
-                Expanded(
-                  child: TextButton(
-                    style: TextButton.styleFrom(
-                      foregroundColor: Colors.white,
-                      padding: const EdgeInsets.symmetric(vertical: 15),
+              const SizedBox(height: 16),
+              WhiteBox(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('App colour', style: wmTitle(18, wm.deep)),
+                    const SizedBox(height: 2),
+                    Text('Colours every page and the room.', style: wmText(13, wm.pale)),
+                    const SizedBox(height: 14),
+                    LayoutBuilder(
+                      builder: (context, box) {
+                        final width = (box.maxWidth - 16) / 3;
+                        return Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final theme in AppColorTheme.values)
+                              SizedBox(
+                                width: width,
+                                child: _ThemeSwatch(
+                                  theme: theme,
+                                  selected: theme == current,
+                                  onTap: () => ref.read(lookSettingsProvider.notifier).setTheme(theme),
+                                ),
+                              ),
+                          ],
+                        );
+                      },
                     ),
-                    onPressed: () => setState(() => _draft = const LookSettings()),
-                    child: const Text('Reset'),
-                  ),
+                  ],
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 2,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: context.wm.deep,
-                      minimumSize: const Size.fromHeight(50),
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(25)),
-                      textStyle: wmText(17, Colors.white, bold: true),
+              ),
+              const SizedBox(height: 16),
+              WhiteBox(
+                padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      height: 40,
+                      child: Row(
+                        children: [
+                          Expanded(child: Text('Room', style: wmTitle(18, wm.deep))),
+                          if (_adjusted)
+                            TextButton(
+                              onPressed: () {
+                                setState(() => _draft = LookSettings(theme: current));
+                                _save();
+                              },
+                              child: Text('Reset', style: wmText(13, wm.deep, bold: true)),
+                            ),
+                        ],
+                      ),
                     ),
-                    onPressed: () {
-                      ref.read(lookSettingsProvider.notifier).setBackground(_draft);
-                      showMessage(context, 'Background settings applied!');
-                    },
-                    child: const Text('Apply to my room'),
-                  ),
+                    Text('Make the room softer, brighter or calmer.', style: wmText(13, wm.pale)),
+                    const SizedBox(height: 12),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: SizedBox(
+                        height: 190,
+                        child: RoomScene(
+                          setup: profile?.room ?? RoomSetup.starter,
+                          morph: profile?.morph ?? AxoMorph.mist,
+                          outfit: profile?.outfit ?? AxoOutfit.none,
+                          look: _draft.copyWith(theme: current),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    slider(
+                      icon: Icons.light_mode_rounded,
+                      label: 'Brightness',
+                      value: _draft.brightness,
+                      min: 0.2,
+                      max: 2,
+                      update: (v) => _draft.copyWith(brightness: v),
+                    ),
+                    slider(
+                      icon: Icons.contrast_rounded,
+                      label: 'Contrast',
+                      value: _draft.contrast,
+                      min: 0.2,
+                      max: 2,
+                      update: (v) => _draft.copyWith(contrast: v),
+                    ),
+                    slider(
+                      icon: Icons.water_drop_rounded,
+                      label: 'Colour',
+                      value: _draft.saturation,
+                      min: 0,
+                      max: 2,
+                      update: (v) => _draft.copyWith(saturation: v),
+                    ),
+                    slider(
+                      icon: Icons.color_lens_rounded,
+                      label: 'Tint',
+                      value: _draft.hue,
+                      min: 0,
+                      max: 360,
+                      update: (v) => _draft.copyWith(hue: v),
+                    ),
+                    slider(
+                      icon: Icons.blur_on_rounded,
+                      label: 'Soft focus',
+                      value: _draft.blur,
+                      min: 0,
+                      max: 10,
+                      update: (v) => _draft.copyWith(blur: v),
+                    ),
+                  ],
                 ),
-              ],
-            ),
-          ],
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _ThemeTile extends StatelessWidget {
-  const _ThemeTile({required this.theme, required this.selected, required this.onTap});
+/// A theme: its two colours in a circle, ringed when chosen.
+class _ThemeSwatch extends StatelessWidget {
+  const _ThemeSwatch({required this.theme, required this.selected, required this.onTap});
 
   final AppColorTheme theme;
   final bool selected;
@@ -171,48 +216,50 @@ class _ThemeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hex = (theme.primary.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+    final wm = context.wm;
     return Semantics(
       button: true,
       selected: selected,
-      label: theme.label,
+      label: '${theme.label} theme',
       excludeSemantics: true,
-      child: Material(
-        color: Colors.white.withValues(alpha: selected ? 0.3 : 0.1),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(15),
-          side: selected ? const BorderSide(color: Colors.white, width: 2) : BorderSide.none,
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(15),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 58,
+                height: 58,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: selected ? wm.deep : Colors.transparent, width: 3),
+                ),
+                child: Container(
                   decoration: BoxDecoration(
-                    color: theme.primary,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    gradient: LinearGradient(
+                      colors: [theme.secondary, theme.primary],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
                   ),
-                  child: const Icon(Icons.palette, color: Colors.white, size: 30),
+                  child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 24) : null,
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(theme.label, style: wmText(18, Colors.white, bold: selected)),
-                      Text('Primary: #$hex', style: wmText(14, Colors.white.withValues(alpha: 0.8))),
-                    ],
-                  ),
+              ),
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  theme.label,
+                  maxLines: 1,
+                  style: wmText(13, selected ? wm.deep : wm.text, bold: selected),
                 ),
-                if (selected) const Icon(Icons.check_circle, color: Colors.white, size: 30),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),

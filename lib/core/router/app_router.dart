@@ -3,6 +3,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../features/auth/auth_repository.dart';
+import '../../features/care/breathe_screen.dart';
+import '../../features/care/focus_screen.dart';
+import '../../features/friends/friends_screen.dart';
 import '../../features/auth/onboarding_screen.dart';
 import '../../features/auth/sign_in_screen.dart';
 import '../../features/auth/welcome_screen.dart';
@@ -12,6 +15,7 @@ import '../../features/goals/today_screen.dart';
 import '../../features/journal/journal_editor_screen.dart';
 import '../../features/profile/profile_screen.dart';
 import '../../features/settings/account_screen.dart';
+import '../../features/settings/comfort_screen.dart';
 import '../../features/settings/pet_screen.dart';
 import '../../features/settings/theme_screen.dart';
 import '../../features/shop/catalog.dart';
@@ -32,8 +36,14 @@ abstract final class Routes {
   static const theme = '/theme';
   static const account = '/account';
   static const newEntry = '/entry/new';
-  static const shop = '/shop';
-  static String shopTab(ShopTab tab) => '/shop?tab=${tab.name}';
+  static const market = '/market';
+  static String marketTab(ShopTab tab) => '/market?tab=${tab.name}';
+  static const breathe = '/breathe';
+  static const focus = '/focus';
+  static String focusOn(String goalId) => '/focus?goal=${Uri.encodeQueryComponent(goalId)}';
+  static const comfort = '/comfort';
+  static const friends = '/friends';
+  static String friend(String uid) => '/friends/$uid';
   static String entry(String id) => '/entry/$id';
 }
 
@@ -89,8 +99,19 @@ final routerProvider = Provider<GoRouter>((ref) {
           GoRoute(path: Routes.theme, builder: (context, state) => const ThemeScreen()),
           GoRoute(path: Routes.account, builder: (context, state) => const AccountScreen()),
           GoRoute(path: Routes.newEntry, builder: (context, state) => const JournalEditorScreen()),
+          GoRoute(path: Routes.breathe, builder: (context, state) => const BreatheScreen()),
           GoRoute(
-            path: Routes.shop,
+            path: Routes.focus,
+            builder: (context, state) => FocusScreen(goalId: state.uri.queryParameters['goal']),
+          ),
+          GoRoute(path: Routes.comfort, builder: (context, state) => const ComfortScreen()),
+          GoRoute(path: Routes.friends, builder: (context, state) => const FriendsScreen()),
+          GoRoute(
+            path: '/friends/:uid',
+            builder: (context, state) => FriendRoomScreen(uid: state.pathParameters['uid']!),
+          ),
+          GoRoute(
+            path: Routes.market,
             builder: (context, state) => ShopScreen(
               initialTab: ShopTab.values.asNameMap()[state.uri.queryParameters['tab']] ?? ShopTab.colours,
             ),

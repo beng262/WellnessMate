@@ -45,7 +45,15 @@ Everything lives under `users/{uid}`: the profile document, `tasks` (goals), `da
 - **Onboarding Wizard**: Collect user details (name, gender, birthday, pet name, pet color).
 - **Virtual Pet**: A customizable axolotl that responds to your productivity.
 - **Task Management**: Add, edit, delete, and mark tasks as completed.
-- **Gamification**: Every finished goal earns drops; spend them on 7 more colours, 14 things to wear and 10 pieces of furniture. Your Axo grows a millimetre per goal.
+- **Gamification**: Every finished goal earns drops; spend them in the Market on things to wear, furniture, cushions, wall decor, wallpapers, doors and floors (including starry, galaxy, candy, checkerboard and rainbow floors). Axo comes in grey, pink or green; the rest of its look is dress-up. Your Axo grows a millimetre per goal.
+- **Gifts for showing up, not for streaks**: gifts come at 3, 7, 14, 21, 30, 45, 60 and 100 days you showed up, counted all time, so a missed day never takes anything away.
+- **Habits that graduate**: a daily goal done on 21 of the last 28 days can graduate off your list. The aim is that one day you don't need the app for it.
+- **Modes**: ready-made, small goal sets for eating well (no calories, no rules), learning a language, moving, sleep, calm, study and home.
+- **Comfort settings** for ADHD, autism and AuDHD: calm motion, buzzes on or off, a quiet axolotl, one goal at a time, hidden streaks and a focus timer.
+- **Gentle care**: feed, bathe and play with your axolotl. Its needs never drop below a resting level and nothing bad happens if you're away; each one nudges you to look after yourself too.
+- **Kind by design**: a daily mood check-in that answers with empathy, rest days that keep your streak, a streak that forgives a single missed day, a one-minute breathing exercise, and gentle diary prompts.
+- **Friends**: share a code, visit each other's rooms and send cheers. Friends see your axolotl and how many days you showed up this week, never your goals or diary.
+- **Editable furniture**: every piece is a sprite in `assets/furniture/` you can redraw; see [`docs/sprites.md`](docs/sprites.md).
 - **Cloud Sync**: Tasks and progress stored in Firebase—access from any device.
 - **Settings & Themes**: Customizable color schemes and preferences.
 
@@ -62,6 +70,8 @@ WellnessMate is built at a slow and steady pace, focusing on:
 - **Dark mode**, more outfits and furniture
 
 ## 📦 Getting Started
+The artwork (`images/`, `assets/`) is kept out of this public repo, so a fresh clone builds only with your own copy of it in place. CI checks formatting and the analyzer without it, and runs the tests and builds only where the art is.
+
 1. Clone this repo: `git clone https://github.com/beng262/WellnessMate.git`
 2. Install dependencies: `flutter pub get`
 3. Run on Android: `flutter run` (iOS needs `flutterfire configure` first; see `docs/releasing.md`)

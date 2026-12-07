@@ -19,6 +19,7 @@ import '../../core/widgets/wm.dart';
 import '../profile/profile_repository.dart';
 import '../profile/user_profile.dart';
 import 'auth_repository.dart';
+import '../../core/theme/comfort_settings.dart';
 
 enum _Step { name, gender, birthday, email, password, axo, axoName }
 
@@ -641,7 +642,7 @@ class _DateBoxState extends State<_DateBox> {
     final current = int.tryParse(widget.controller.text) ?? widget.start - by;
     final next = (current + by).clamp(widget.min, widget.max);
     widget.controller.text = '$next';
-    HapticFeedback.selectionClick();
+    Buzz.select();
     widget.onChanged();
   }
 

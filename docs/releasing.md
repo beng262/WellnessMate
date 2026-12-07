@@ -6,7 +6,7 @@ Run the app against local Firebase emulators so you never touch real accounts. N
 
 ```bash
 cd firestore-tests && npm install && cd ..
-firestore-tests/node_modules/.bin/firebase emulators:start --only auth,firestore --project wellnessmate-b4f8f
+firestore-tests/node_modules/.bin/firebase emulators:start --only auth,firestore --project wellnessmate-b4f8f --import=.emulator-data --export-on-exit=.emulator-data
 ```
 
 In another terminal:
@@ -15,7 +15,7 @@ In another terminal:
 flutter run --dart-define=USE_FIREBASE_EMULATORS=true
 ```
 
-The emulators load `firestore.rules`, so the app is checked against the real security rules as you use it. The emulator UI at http://localhost:4000 shows the data.
+The emulators load `firestore.rules`, so the app is checked against the real security rules as you use it. Test accounts and their data are kept in `.emulator-data/` between runs (it isn't committed); without it, the emulators start empty and a device that was signed in stays offline until you sign in again. The emulator UI at http://localhost:4000 shows the data.
 
 ### Checks (the same ones CI runs)
 

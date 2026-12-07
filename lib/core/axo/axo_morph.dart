@@ -1,50 +1,47 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Spots some colours have.
-enum Freckles { none, spots, stars }
+/// How a colour is laid on: plain, or with stars, patches, two halves, a
+/// fade, or a glow. Spots and freckles are markings, worn like accessories.
+enum AxoPattern { plain, stars, patches, chimera, ombre, glow }
 
 /// The colours the axolotl can be, named after real axolotl morphs where
-/// there is one. The first five are free to pick at sign-up; the rest are in
-/// the shop.
+/// there is one. Only the three base colours, grey, pink and green, are on
+/// offer; the rest are kept so older saves still read, and anyone who
+/// already has one keeps it.
 enum AxoMorph {
   mist('Mist', 'Periwinkle', Color(0xFFA7B5D1), Color(0xFF66748F), Color(0xFF6E82A7), Color(0xFF43424B)),
-  blossom('Blossom', 'Leucistic pink', Color(0xFFFFE1EA), Color(0xFFE47D9D), Color(0xFFF2A3BB), Color(0xFFB0587A)),
+  // Blossom and Moss are the pink and green from the original design, with
+  // coloured eyes and mouths.
+  blossom(
+    'Blossom',
+    'Leucistic pink',
+    Color(0xFFFFD6EB),
+    Color(0xFFFF6BB7),
+    Color(0xFFFFA4D2),
+    Color(0xFFD9599C),
+    eye: Color(0xFF83BDFF),
+    mouth: Color(0xFFFF6DB8),
+    tongue: Color(0xFFFF0C88),
+  ),
   sunny('Sunny', 'Golden', Color(0xFFFFE19A), Color(0xFFE29F3A), Color(0xFFF0B565), Color(0xFF946420)),
   lilac('Lilac', 'Lavender', Color(0xFFD6CAF5), Color(0xFF9783D6), Color(0xFFB6A4EA), Color(0xFF5B4B95)),
   moss(
     'Moss',
-    'Wild type',
-    Color(0xFF9AA67A),
-    Color(0xFF5F6C45),
-    Color(0xFF7D8A5C),
-    Color(0xFF39422A),
-    freckles: Freckles.spots,
-    freckleColor: Color(0xFF6F7B52),
+    'Sage green',
+    Color(0xFF9FD4C4),
+    Color(0xFF668F83),
+    Color(0xFF6DBCA4),
+    Color(0xFF4F7C6F),
+    eye: Color(0xFF423849),
+    mouth: Color(0xFF3F6257),
+    tongue: Color(0xFF6DBCA4),
   ),
   coral('Coral', 'Peach', Color(0xFFFFD0BE), Color(0xFFF0715A), Color(0xFFF89C86), Color(0xFFB0503B)),
   mint('Mint', 'Seafoam', Color(0xFFC6EEDC), Color(0xFF4FB990), Color(0xFF8ED7B7), Color(0xFF2F7A5C)),
   sky('Sky', 'Glow blue', Color(0xFFC2E4FF), Color(0xFF3E9BEA), Color(0xFF86C3F5), Color(0xFF2A69A8)),
-  copper(
-    'Copper',
-    'Copper',
-    Color(0xFFEBB894),
-    Color(0xFFB4643C),
-    Color(0xFFD98E6A),
-    Color(0xFF7A3E22),
-    freckles: Freckles.spots,
-    freckleColor: Color(0xFFC07A50),
-  ),
+  copper('Copper', 'Copper', Color(0xFFEBB894), Color(0xFFB4643C), Color(0xFFD98E6A), Color(0xFF7A3E22)),
   snow('Snow', 'White albino', Color(0xFFFBF8F6), Color(0xFFE2546C), Color(0xFFFFB2C0), Color(0xFFB9A9AE)),
-  midnight(
-    'Midnight',
-    'Melanoid',
-    Color(0xFF555A73),
-    Color(0xFF2D3044),
-    Color(0xFF8A7FB0),
-    Color(0xFF1E2030),
-    freckles: Freckles.spots,
-    freckleColor: Color(0xFF474B62),
-  ),
+  midnight('Midnight', 'Melanoid', Color(0xFF555A73), Color(0xFF2D3044), Color(0xFF8A7FB0), Color(0xFF1E2030)),
   galaxy(
     'Galaxy',
     'Starry night',
@@ -52,8 +49,59 @@ enum AxoMorph {
     Color(0xFF9C7CF4),
     Color(0xFF8A7FE0),
     Color(0xFF1E2160),
-    freckles: Freckles.stars,
-    freckleColor: Color(0xFFFFFFFF),
+    pattern: AxoPattern.stars,
+    accent: Color(0xFFFFFFFF),
+  ),
+  lemon('Lemon', 'Sherbet yellow', Color(0xFFFFF4A8), Color(0xFFE5C22B), Color(0xFFF7D96A), Color(0xFFA08514)),
+  ocean('Ocean', 'Teal', Color(0xFF9FE0DA), Color(0xFF26A39A), Color(0xFF6CCAC2), Color(0xFF1B6F69)),
+  bubblegum(
+    'Bubblegum',
+    'Pink with blue gills',
+    Color(0xFFFFCFE6),
+    Color(0xFF5FA8FF),
+    Color(0xFFFF9CC9),
+    Color(0xFFB36A8E),
+  ),
+  cocoa('Cocoa', 'Chocolate', Color(0xFFB08467), Color(0xFF6E4632), Color(0xFFD69C7E), Color(0xFF4E2F20)),
+  sunset(
+    'Sunset',
+    'Peach to pink fade',
+    Color(0xFFFFD9A8),
+    Color(0xFFF2708F),
+    Color(0xFFFF9FA8),
+    Color(0xFFB04E6A),
+    pattern: AxoPattern.ombre,
+    accent: Color(0xFFFFA9C6),
+  ),
+  piebald(
+    'Piebald',
+    'White with patches',
+    Color(0xFFFBF8F6),
+    Color(0xFFF08FA8),
+    Color(0xFFFFB9C8),
+    Color(0xFFADA3A8),
+    pattern: AxoPattern.patches,
+    accent: Color(0xFF5E5A6B),
+  ),
+  chimera(
+    'Chimera',
+    'Half Mist, half Blossom',
+    Color(0xFFA7B5D1),
+    Color(0xFF66748F),
+    Color(0xFF6E82A7),
+    Color(0xFF43424B),
+    pattern: AxoPattern.chimera,
+    partner: AxoMorph.blossom,
+  ),
+  firefly(
+    'Firefly',
+    'Glows in the dark',
+    Color(0xFFD9FFA8),
+    Color(0xFF7FD35A),
+    Color(0xFFB4F07F),
+    Color(0xFF4F8C3A),
+    pattern: AxoPattern.glow,
+    accent: Color(0xFFC8FF7A),
   );
 
   const AxoMorph(
@@ -63,8 +111,12 @@ enum AxoMorph {
     this.gill,
     this.cheek,
     this.shade, {
-    this.freckles = Freckles.none,
-    this.freckleColor = const Color(0x00000000),
+    this.pattern = AxoPattern.plain,
+    this.accent = const Color(0x00000000),
+    this.partner,
+    this.eye,
+    this.mouth,
+    this.tongue,
   });
 
   final String label;
@@ -73,13 +125,25 @@ enum AxoMorph {
   final Color gill;
   final Color cheek;
   final Color shade;
-  final Freckles freckles;
-  final Color freckleColor;
+  final AxoPattern pattern;
 
-  /// Free to pick at sign-up.
-  bool get starter => index < 5;
+  /// Spots, stars, patches, the far end of a fade, or the glow.
+  final Color accent;
 
-  static List<AxoMorph> get starters => values.where((m) => m.starter).toList();
+  /// For a chimera, the colour of the axolotl's right half.
+  final AxoMorph? partner;
+
+  /// Eye, mouth and tongue colours; when null the eyes and mouth are near
+  /// black and the tongue matches the cheeks.
+  final Color? eye;
+  final Color? mouth;
+  final Color? tongue;
+
+  /// One of the three base colours, all free: everything else about the
+  /// axolotl's look is dress-up.
+  bool get starter => starters.contains(this);
+
+  static const starters = [mist, blossom, moss];
 
   /// Reads a stored value, including the colours the first version of the
   /// app saved (`blue`, `pink`, `purple`).

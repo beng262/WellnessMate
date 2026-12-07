@@ -32,6 +32,10 @@ void main() {
   });
 
   Future<void> pumpToday(WidgetTester tester, {AppColorTheme theme = AppColorTheme.oceanBlue}) async {
+    // A phone-sized screen, so the whole list fits under the check-in card.
+    tester.view.physicalSize = const Size(1206, 2622);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -53,10 +57,12 @@ void main() {
     for (final title in starterGoals) {
       expect(find.text(title), findsOneWidget);
     }
-    expect(find.text('0/${starterGoals.length}'), findsOneWidget);
-    expect(find.text('${starterGoals.length} goals left!'), findsOneWidget);
+    // The count is painted twice (grey, and white where the fill is under
+    // it), so check what a screen reader hears.
+    expect(find.bySemanticsLabel('0 of ${starterGoals.length} goals done today'), findsOneWidget);
+    expect(find.text('${starterGoals.length} goals left'), findsOneWidget);
     expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi.'), findsOneWidget);
-    expect(find.bySemanticsLabel('$welcomeDrops drops. Open the shop'), findsOneWidget);
+    expect(find.bySemanticsLabel('$welcomeDrops drops. Open the market'), findsOneWidget);
   });
 
   testWidgets('ticking a goal marks it done for today and the axolotl cheers', (tester) async {
@@ -67,10 +73,23 @@ void main() {
 
     final day = await db.collection('users').doc(uid).collection('days').doc(today).get();
     expect((day.data()!['done'] as Map).values, [starterGoals.first]);
-    expect(find.text('1/${starterGoals.length}'), findsOneWidget);
+    expect(find.bySemanticsLabel('1 of ${starterGoals.length} goals done today'), findsOneWidget);
     expect(find.text('Nice start. I saw that!'), findsOneWidget);
-    expect(find.text('${starterGoals.length - 1} goals left!'), findsOneWidget);
-    expect(find.bySemanticsLabel('${welcomeDrops + dropsPerGoal} drops. Open the shop'), findsOneWidget);
+    expect(find.text('${starterGoals.length - 1} goals left'), findsOneWidget);
+    expect(find.bySemanticsLabel('${welcomeDrops + dropsPerGoal} drops. Open the market'), findsOneWidget);
+  });
+
+  testWidgets('the morning check-in saves how you feel and the axolotl answers', (tester) async {
+    await pumpToday(tester);
+    expect(find.text('How are you feeling today?'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Low'));
+    await steps(tester);
+
+    final day = await db.collection('users').doc(uid).collection('days').doc(today).get();
+    expect(day.data()!['mood'], 'sad');
+    expect(find.text('Thanks for telling me. One small thing is plenty today.'), findsOneWidget);
+    // On a hard day it offers a breather or a rest day instead.
+    expect(find.text('Go easy on yourself today'), findsOneWidget);
   });
 
   testWidgets('renders in every colour theme', (tester) async {

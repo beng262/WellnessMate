@@ -18,6 +18,8 @@ import {
   collection,
   serverTimestamp,
   setDoc,
+  addDoc,
+  writeBatch,
 } from 'firebase/firestore';
 
 let env;
@@ -87,6 +89,17 @@ describe('profile', () => {
     await assertFails(setDoc(mine, { owned: 'wear:bow' }, { merge: true }));
     await assertFails(setDoc(mine, { owned: Array.from({ length: 101 }, (_, i) => `wear:${i}`) }, { merge: true }));
     await assertFails(setDoc(mine, { outfit: 'bow' }, { merge: true }));
+    // Painted parts and markings save; an outsized paint map doesn't.
+    await assertSucceeds(
+      setDoc(
+        mine,
+        { outfit: { head: null, face: null, neck: null, skin: 'spots', paint: { gills: 'sage', eyes: null } } },
+        { merge: true },
+      ),
+    );
+    const tooMuchPaint = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`p${i}`, 'ink']));
+    await assertFails(setDoc(mine, { outfit: { paint: tooMuchPaint } }, { merge: true }));
+    await assertFails(setDoc(mine, { outfit: { paint: 'pink' } }, { merge: true }));
     await assertFails(setDoc(mine, { room: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 } }, { merge: true }));
   });
 });
@@ -162,5 +175,73 @@ describe('everything else', () => {
       await assertFails(setDoc(doc(db(me), name, 'x'), { title: 'hi' }));
       await assertFails(deleteDoc(doc(db(me), name, 'x')));
     }
+  });
+});
+
+describe('wellbeing', () => {
+  test('a day can hold a mood and a rest day', async () => {
+    await assertSucceeds(setDoc(doc(db(me), 'users', me, 'days', '2026-12-07'), { day: '2026-12-07', mood: 'sad', rest: true }));
+    await assertFails(setDoc(doc(db(me), 'users', me, 'days', '2026-12-08'), { day: '2026-12-08', rest: 'yes' }));
+    await assertFails(setDoc(doc(db(me), 'users', me, 'days', '2026-12-09'), { day: '2026-12-09', mood: 'x'.repeat(50) }));
+  });
+
+  test('care times save on the profile', async () => {
+    await assertSucceeds(setDoc(doc(db(me), 'users', me), { ...profile, care: { snackAt: serverTimestamp() } }));
+    await assertFails(setDoc(doc(db(me), 'users', me), { ...profile, care: 'fed' }));
+  });
+});
+
+describe('friends', () => {
+  const card = { name: 'Alice', petName: 'Pip', morph: 'mist', outfit: {}, room: {}, streak: 2, weekDays: 3 };
+
+  async function befriend() {
+    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { name: 'Alice', petName: 'Pip', morph: 'mist' }));
+    const theirs = db(other);
+    const batch = writeBatch(theirs);
+    batch.set(doc(theirs, 'users', other, 'friends', me), { since: serverTimestamp() });
+    batch.set(doc(theirs, 'users', me, 'friends', other), { since: serverTimestamp() });
+    batch.delete(doc(theirs, 'users', other, 'friendRequests', me));
+    await assertSucceeds(batch.commit());
+  }
+
+  test('a code belongs to whoever made it, and anyone signed in can look one up', async () => {
+    await assertSucceeds(setDoc(doc(db(me), 'friendCodes', 'ABC234'), { uid: me }));
+    await assertSucceeds(getDoc(doc(db(other), 'friendCodes', 'ABC234')));
+    await assertFails(getDoc(doc(db(null), 'friendCodes', 'ABC234')));
+    await assertFails(setDoc(doc(db(other), 'friendCodes', 'ABC234'), { uid: other }));
+    await assertFails(setDoc(doc(db(other), 'friendCodes', 'XYZ789'), { uid: me }));
+    await assertFails(setDoc(doc(db(me), 'friendCodes', 'bad'), { uid: me }));
+  });
+
+  test('cards are for friends only', async () => {
+    await assertSucceeds(setDoc(doc(db(me), 'publicProfiles', me), card));
+    await assertFails(getDoc(doc(db(other), 'publicProfiles', me)));
+    await befriend();
+    await assertSucceeds(getDoc(doc(db(other), 'publicProfiles', me)));
+    await assertFails(setDoc(doc(db(other), 'publicProfiles', me), card));
+  });
+
+  test('requests come from who they say, and only the person asked can accept', async () => {
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friendRequests', 'carol'), { name: 'C', petName: 'P', morph: 'mist' }));
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friends', me), { since: serverTimestamp() }));
+    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { name: 'Alice', petName: 'Pip', morph: 'mist' }));
+    // Asking doesn't let you add yourself to their list.
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friends', me), { since: serverTimestamp() }));
+    await assertFails(getDoc(doc(db(me), 'users', other, 'friendRequests', me)));
+  });
+
+  test('only friends can send cheers, and only as themselves', async () => {
+    const cheer = { fromUid: me, fromName: 'Alice', kind: 'heart', createdAt: serverTimestamp() };
+    await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), cheer));
+    await befriend();
+    await assertSucceeds(addDoc(collection(db(me), 'users', other, 'cheers'), cheer));
+    await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, fromUid: other }));
+    await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, kind: 'spam' }));
+  });
+
+  test('either friend can end it', async () => {
+    await befriend();
+    await assertSucceeds(deleteDoc(doc(db(me), 'users', other, 'friends', me)));
+    await assertSucceeds(deleteDoc(doc(db(me), 'users', me, 'friends', other)));
   });
 });

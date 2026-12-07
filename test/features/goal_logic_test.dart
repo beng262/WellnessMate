@@ -63,6 +63,37 @@ void main() {
     });
   });
 
+  group('gentleStreak', () {
+    test('counts days in a row, today included once it is active', () {
+      expect(gentleStreak({'2026-11-27', '2026-11-28', today}, today), 3);
+    });
+
+    test('today not done yet does not break it', () {
+      expect(gentleStreak({'2026-11-27', '2026-11-28'}, today), 2);
+    });
+
+    test('one missed day is forgiven: the streak regrows around it', () {
+      expect(gentleStreak({'2026-11-25', '2026-11-26', '2026-11-28', today}, today), 4);
+    });
+
+    test('two missed days in a row start it again', () {
+      expect(gentleStreak({'2026-11-24', '2026-11-25', '2026-11-28', today}, today), 2);
+    });
+
+    test('nothing yet is zero', () {
+      expect(gentleStreak({}, today), 0);
+    });
+  });
+
+  group('DayRecord', () {
+    test('a rest day counts as active, and the mood is read back', () {
+      final r = DayRecord.fromMap(today, {'day': today, 'rest': true, 'mood': 'sad'});
+      expect(r.isActive, isTrue);
+      expect(r.mood, 'sad');
+      expect(DayRecord.fromMap(today, null).isActive, isFalse);
+    });
+  });
+
   group('currentStreak', () {
     test('counts back from today when today is active', () {
       expect(currentStreak({'2026-11-27', '2026-11-28', today}, today), 3);

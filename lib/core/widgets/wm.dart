@@ -247,3 +247,95 @@ class WhiteBox extends StatelessWidget {
     );
   }
 }
+
+/// An icon you can tap, at least 44 points square, in the theme's colour.
+class IconTap extends StatelessWidget {
+  const IconTap({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.size = 24,
+    this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: InkResponse(
+          onTap: onPressed,
+          radius: 24,
+          child: SizedBox.square(
+            dimension: math.max(44, size + 12),
+            child: Icon(icon, size: size, color: color ?? context.wm.deep),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A round button filled with the theme's strong colour and a white icon,
+/// or outlined when [filled] is false.
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.size = 36,
+    this.filled = true,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final double size;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final wm = context.wm;
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          child: SizedBox.square(
+            dimension: math.max(44, size),
+            child: Center(
+              child: Container(
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: filled ? wm.deep : Colors.white,
+                  border: filled ? null : Border.all(color: wm.pale, width: 2),
+                  boxShadow: filled
+                      ? [BoxShadow(color: wm.deep.withValues(alpha: 0.3), blurRadius: 8, offset: const Offset(0, 3))]
+                      : null,
+                ),
+                child: Icon(icon, size: size * 0.55, color: filled ? Colors.white : wm.deep),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

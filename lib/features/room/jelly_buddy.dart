@@ -4,6 +4,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/axo/axo_painter.dart';
+import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/svg_path.dart';
 
 /// The jellyfish who lives with your axolotl. It bobs and pulses, its
@@ -75,7 +76,7 @@ class _JellyBuddyState extends State<JellyBuddy> with SingleTickerProviderStateM
         child: RepaintBoundary(
           child: CustomPaint(
             size: JellyBuddy.size * k,
-            painter: _JellyPainter(this, k),
+            painter: _JellyPainter(this, k, context.wm),
           ),
         ),
       ),
@@ -84,10 +85,13 @@ class _JellyBuddyState extends State<JellyBuddy> with SingleTickerProviderStateM
 }
 
 class _JellyPainter extends CustomPainter {
-  _JellyPainter(this.state, this.scale) : super(repaint: state._frame);
+  _JellyPainter(this.state, this.scale, this.wm) : super(repaint: state._frame);
 
   final _JellyBuddyState state;
   final double scale;
+
+  /// The jellyfish is drawn in Ocean Blue and recoloured for the theme.
+  final WmPalette wm;
 
   static final _bell = svgPath(
     'M34.515 20.269C34.522 20.659 34.466 21.053 34.294 21.403C32.586 24.871 27.019 24.871 20 24.871C12.944 24.871 7.471 25.266 5.694 21.399C5.533 21.05 5.477 20.662 5.484 20.277C5.593 14.382 7.471 4 20 4C32.522 4 34.404 14.373 34.515 20.269Z',
@@ -135,7 +139,7 @@ class _JellyPainter extends CustomPainter {
     arm(const Offset(26.4, 23), const Offset(35.2, 31), 1);
     canvas.drawOval(
       Rect.fromCenter(center: const Offset(20, 20.3), width: 29, height: 13.2),
-      Paint()..color = const Color(0xFFB8DEFF),
+      Paint()..color = wm.tint(const Color(0xFFB8DEFF)),
     );
     arm(const Offset(15, 25.8), const Offset(10.8, 37.4), 2);
     arm(const Offset(25, 25.7), const Offset(29, 37.2), 3);
@@ -145,14 +149,14 @@ class _JellyPainter extends CustomPainter {
     canvas.translate(20, 24);
     canvas.scale(1 + 0.05 * pulse, 1 - 0.05 * pulse);
     canvas.translate(-20, -24);
-    canvas.drawPath(_bell, Paint()..color = const Color(0xFF37A3FF).withValues(alpha: 0.4));
+    canvas.drawPath(_bell, Paint()..color = wm.tint(const Color(0xFF37A3FF)).withValues(alpha: 0.4));
     canvas.restore();
 
     canvas.drawRRect(RRect.fromLTRBR(10.6, 9.2, 29.4, 25.6, const Radius.circular(8.4)), Paint()..color = skin);
     canvas.drawCircle(const Offset(13.2, 21), 1.7, Paint()..color = const Color(0x66FF9DB5));
     canvas.drawCircle(const Offset(26.8, 21), 1.7, Paint()..color = const Color(0x66FF9DB5));
 
-    const eyeColor = Color(0xFF003F74);
+    final eyeColor = wm.tint(const Color(0xFF003F74));
     final happy = flipping;
     for (final x in const [15.54, 24.59]) {
       if (happy) {
@@ -182,7 +186,7 @@ class _JellyPainter extends CustomPainter {
         ..moveTo(19.06, 19.84)
         ..quadraticBezierTo(20.06, 20.75, 21.07, 19.84),
       Paint()
-        ..color = const Color(0xFF004C8D)
+        ..color = wm.tint(const Color(0xFF004C8D))
         ..style = PaintingStyle.stroke
         ..strokeWidth = 0.6
         ..strokeCap = StrokeCap.round,
@@ -215,5 +219,5 @@ class _JellyPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_JellyPainter old) => old.scale != scale;
+  bool shouldRepaint(_JellyPainter old) => old.scale != scale || old.wm != wm;
 }

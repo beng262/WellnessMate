@@ -91,14 +91,14 @@ class PetScreen extends ConsumerWidget {
                         runSpacing: 10,
                         alignment: WrapAlignment.center,
                         children: [
-                          for (final morph in AxoMorph.values)
-                            if (owns(profile, itemForMorph(morph)))
-                              _MorphChoice(
-                                morph: morph,
-                                selected: profile.morph == morph,
-                                onTap: () => save(profile.copyWith(morph: morph)),
-                              ),
-                          _MoreChoice(onTap: () => context.push(Routes.shopTab(ShopTab.colours))),
+                          // The base colours, and an older colour if it's
+                          // the one in use, so it isn't lost.
+                          for (final morph in {...AxoMorph.starters, profile.morph})
+                            _MorphChoice(
+                              morph: morph,
+                              selected: profile.morph == morph,
+                              onTap: () => save(profile.copyWith(morph: morph)),
+                            ),
                         ],
                       ),
                       const SizedBox(height: 20),
@@ -106,7 +106,7 @@ class PetScreen extends ConsumerWidget {
                         width: double.infinity,
                         height: 48,
                         child: FilledButton(
-                          onPressed: () => context.push(Routes.shopTab(ShopTab.hats)),
+                          onPressed: () => context.push(Routes.marketTab(ShopTab.hats)),
                           style: FilledButton.styleFrom(
                             backgroundColor: wm.deep,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
@@ -167,42 +167,15 @@ class _NameRow extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Image.asset('images/edit.png', width: 22, height: 22),
+                Container(
+                  width: 26,
+                  height: 26,
+                  decoration: BoxDecoration(color: wm.deep, shape: BoxShape.circle),
+                  child: const Icon(Icons.edit_rounded, size: 14, color: Colors.white),
+                ),
               ],
             ),
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Leads to more colours in the shop.
-class _MoreChoice extends StatelessWidget {
-  const _MoreChoice({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final wm = context.wm;
-    return Semantics(
-      button: true,
-      label: 'More colours in the shop',
-      excludeSemantics: true,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Column(
-          children: [
-            Container(
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(color: wm.foam, shape: BoxShape.circle),
-              child: Icon(Icons.add_rounded, color: wm.base, size: 30),
-            ),
-            const SizedBox(height: 4),
-            Text('More', style: wmText(13, wm.pale)),
-          ],
         ),
       ),
     );
@@ -228,16 +201,11 @@ class _MorphChoice extends StatelessWidget {
         onTap: onTap,
         child: Column(
           children: [
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              width: 60,
-              height: 60,
-              decoration: BoxDecoration(
-                color: selected ? wm.light : wm.foam,
-                shape: BoxShape.circle,
-                border: Border.all(color: selected ? wm.base : Colors.transparent, width: 2.5),
-              ),
-              child: Center(child: AxoAvatar(morph: morph, height: 46)),
+            AxoPortrait(
+              morph: morph,
+              size: 60,
+              background: selected ? wm.light : wm.foam,
+              ring: selected ? wm.base : null,
             ),
             const SizedBox(height: 4),
             Text(morph.label, style: wmText(13, selected ? wm.deep : wm.pale)),

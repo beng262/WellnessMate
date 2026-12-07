@@ -32,6 +32,9 @@ class AxoGeometry {
   static const eyeRadius = 25.9745;
   static const mouthCentre = Offset(171.8, 199);
 
+  /// The middle of the head, from the bounds of [head].
+  static const headCentre = Offset(173.2, 159.5);
+
   final tail = svgPath(
     'M327.185 216.203C315.464 201.909 297.706 237.304 244.953 266.125C230.144 274.216 215.081 282.296 203.028 294.107C168.633 327.814 154.258 360.427 165.629 374.294C169.675 384.526 212.102 376.945 255.336 346.917C265.424 339.91 274.035 330.994 281.315 321.101C316.499 273.286 331.277 234.29 327.185 216.203Z',
   );

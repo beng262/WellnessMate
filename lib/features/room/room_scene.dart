@@ -47,14 +47,14 @@ class RoomScene extends StatelessWidget {
                 child: JellyBuddy(scale: layout.scale),
               ),
               Positioned(
-                left: feet.dx - axoHeight * LivingAxo.aspectRatio * 0.497,
+                left: feet.dx - LivingAxo.headX(axoHeight),
                 top: feet.dy - 0.9795 * axoHeight,
                 child: LivingAxo(
                   key: axoKey,
                   morph: morph,
                   outfit: outfit,
                   height: axoHeight,
-                  shadow: RoomColors(context.wm).floorShade,
+                  shadow: RoomColors(context.wm, setup).floorShade,
                 ),
               ),
             ],

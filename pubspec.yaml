@@ -37,6 +37,8 @@ flutter:
   assets:
     - images/
     - images/emojis/
+    # Furniture sprites; redraw them freely (see docs/sprites.md).
+    - assets/furniture/
     - fonts/Fredoka-OFL.txt
     - fonts/Nunito-OFL.txt
   # Fredoka for headings, Nunito for everything else. Both are SIL Open Font

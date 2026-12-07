@@ -9,7 +9,7 @@ void main() {
   test('every colour, accessory and piece of furniture is in the shop once', () {
     final ids = shopItems.map((i) => i.id).toList();
     expect(ids.toSet().length, ids.length);
-    expect(shopItems.where((i) => i.morph != null).length, AxoMorph.values.length);
+    expect(shopItems.where((i) => i.morph != null).map((i) => i.morph), AxoMorph.starters);
     expect(shopItems.where((i) => i.accessory != null).length, Accessory.values.length);
     expect(shopItems.where((i) => i.furniture != null).length, Furniture.values.length);
   });
@@ -17,7 +17,10 @@ void main() {
   test('starter colours and the starter room are free; everything else costs drops', () {
     for (final item in shopItems) {
       final starter =
-          (item.morph?.starter ?? false) || item.furniture == Furniture.eggChair || item.furniture == Furniture.rock;
+          (item.morph?.starter ?? false) ||
+          item.furniture == Furniture.eggChair ||
+          item.furniture == Furniture.rock ||
+          (item.style != null && item.style == item.style!.part.starter);
       expect(item.free, starter, reason: item.id);
     }
   });
@@ -34,14 +37,16 @@ void main() {
 
   test('free things are owned without buying them', () {
     const profile = UserProfile(name: 'B', petName: 'Pip', morph: AxoMorph.mist);
-    expect(owns(profile, itemForMorph(AxoMorph.blossom)), isTrue);
-    expect(owns(profile, itemForMorph(AxoMorph.galaxy)), isFalse);
+    expect(owns(profile, itemForMorph(AxoMorph.blossom)!), isTrue);
+    expect(owns(profile, shopItem('wear:crown')!), isFalse);
     expect(
       owns(
-        const UserProfile(name: 'B', petName: 'Pip', morph: AxoMorph.mist, owned: {'morph:galaxy'}),
-        itemForMorph(AxoMorph.galaxy),
+        const UserProfile(name: 'B', petName: 'Pip', morph: AxoMorph.mist, owned: {'wear:crown'}),
+        shopItem('wear:crown')!,
       ),
       isTrue,
     );
+    // Only the three base colours are on offer.
+    expect(itemForMorph(AxoMorph.galaxy), isNull);
   });
 }

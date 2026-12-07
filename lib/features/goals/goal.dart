@@ -88,14 +88,21 @@ class Goal {
 /// `{day, done: {goalId: title}}`. Keeping the title means history still reads
 /// well after a goal is deleted, and adding or removing a key is safe to repeat.
 class DayRecord {
-  const DayRecord({required this.day, required this.done});
+  const DayRecord({required this.day, required this.done, this.mood, this.rest = false});
 
   final String day;
 
   /// Goal id to the goal's title at the time it was done.
   final Map<String, String> done;
 
-  bool get isActive => done.isNotEmpty;
+  /// How the day felt, from the morning check-in. A `Mood` name.
+  final String? mood;
+
+  /// A day off, chosen on purpose. It keeps the streak going.
+  final bool rest;
+
+  /// Something was done, or it was a rest day.
+  bool get isActive => done.isNotEmpty || rest;
 
   factory DayRecord.fromMap(String day, Map<String, dynamic>? data) {
     final raw = data?['done'];
@@ -105,6 +112,11 @@ class DayRecord {
         if (key is String && value is String) done[key] = value;
       });
     }
-    return DayRecord(day: data?['day'] as String? ?? day, done: done);
+    return DayRecord(
+      day: data?['day'] as String? ?? day,
+      done: done,
+      mood: data?['mood'] is String ? data!['mood'] as String : null,
+      rest: data?['rest'] == true,
+    );
   }
 }
