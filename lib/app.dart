@@ -25,16 +25,15 @@ class WellnessMateApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       theme: AppTheme.build(colorTheme),
       routerConfig: ref.watch(routerProvider),
-      builder: (context, child) => MediaQuery.withClampedTextScaling(
-        // The phone's text size is followed up to here; every screen is
-        // laid out to hold that much, and past it words start to be cut off.
-        maxScaleFactor: maxTextScale,
+      builder: (context, child) {
+        // The phone's text size is followed up to maxTextScale: every screen
+        // is laid out to hold that much, and past it words start to be cut
+        // off.
+        final sized = MediaQuery.withClampedTextScaling(maxScaleFactor: maxTextScale, child: child!);
         // Calm motion holds everything still, the same way the phone's own
         // Reduce Motion does: every animation checks this flag.
-        child: calm
-            ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: child!)
-            : child!,
-      ),
+        return calm ? MediaQuery(data: MediaQuery.of(context).copyWith(disableAnimations: true), child: sized) : sized;
+      },
     );
   }
 }

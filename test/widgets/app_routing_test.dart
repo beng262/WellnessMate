@@ -4,6 +4,7 @@ import 'package:fake_cloud_firestore/fake_cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wellnessmate/app.dart';
 import 'package:wellnessmate/core/providers.dart';
@@ -99,6 +100,32 @@ void main() {
     await settle(tester);
     expect(find.text('Good morning, Bengi!'), findsOneWidget);
   });
+
+  for (final calm in [false, true]) {
+    testWidgets("the phone's text size is followed up to 1.3 times${calm ? ', with calm motion on too' : ''}", (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({'comfort.calmMotion': calm});
+      final prefs = await SharedPreferences.getInstance();
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            firestoreProvider.overrideWithValue(FakeFirebaseFirestore()),
+            authRepositoryProvider.overrideWithValue(_FakeAuth()),
+            dropStoreProvider.overrideWithValue(_NoStore()),
+          ],
+          child: const WellnessMateApp(),
+        ),
+      );
+      await settle(tester);
+      final screen = tester.element(find.text('Get Started'));
+      expect(MediaQuery.textScalerOf(screen).scale(10), closeTo(10 * maxTextScale, 0.01));
+      expect(MediaQuery.disableAnimationsOf(screen), calm);
+    });
+  }
 }
 
 class _NoStore implements DropStore {
