@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/auth/auth_repository.dart';
 import '../../features/profile/profile_repository.dart';
+import '../../features/shop/drops.dart';
 import '../../features/profile/user_profile.dart';
 import '../providers.dart';
 import '../axo/axo_morph.dart';
@@ -61,13 +62,21 @@ class _SignedInScopeState extends ConsumerState<SignedInScope> {
 
   @override
   Widget build(BuildContext context) {
+    // Signed out: purchases wait for whoever signs in next.
+    ref.listen(currentUidProvider, (previous, next) {
+      if (next == null) ref.read(dropStoreProvider).stop();
+    });
     ref.listen(profileProvider, (previous, next) {
       switch (next) {
         case AsyncData(value: null):
           _repairMissingProfile();
         case AsyncData():
           final uid = ref.read(currentUidProvider);
-          if (uid != null) _settled.add(uid);
+          if (uid != null) {
+            _settled.add(uid);
+            // Drop packs bought while the app was closed arrive now.
+            ref.read(dropStoreProvider).listen(uid, ref.read(dropsRepositoryProvider));
+          }
         default:
           break;
       }

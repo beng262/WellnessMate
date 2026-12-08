@@ -13,6 +13,7 @@ import '../../core/router/app_router.dart';
 import '../../core/theme/look_settings.dart';
 import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/wm.dart';
+import '../../core/widgets/wm_icons.dart';
 import '../auth/auth_repository.dart';
 import '../profile/profile_repository.dart';
 
@@ -72,6 +73,7 @@ class SettingsDrawer extends ConsumerWidget {
                 _Row(icon: Icons.diversity_1_rounded, tint: _pink, label: 'Friends', onTap: () => open(Routes.friends)),
                 _Row(
                   icon: Icons.storefront_rounded,
+                  vector: WmIcon.shop,
                   tint: _orange,
                   label: 'Market',
                   onTap: () => open(Routes.market),
@@ -168,6 +170,7 @@ class _PetCard extends StatelessWidget {
     return Semantics(
       button: true,
       label: 'Pet & Me: $petName',
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: Colors.white,
@@ -258,9 +261,13 @@ class _Row extends StatelessWidget {
     this.labelColor,
     this.chevron = true,
     this.external = false,
+    this.vector,
   });
 
   final IconData icon;
+
+  /// Drawn instead of [icon] where the app has its own, like the market's.
+  final WmIcon? vector;
   final Color tint;
   final String label;
   final VoidCallback onTap;
@@ -277,6 +284,7 @@ class _Row extends StatelessWidget {
     return Semantics(
       button: true,
       label: external ? '$label, opens in your browser' : label,
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
@@ -293,7 +301,10 @@ class _Row extends StatelessWidget {
                     color: tint.withValues(alpha: 0.14),
                     borderRadius: BorderRadius.circular(11),
                   ),
-                  child: Icon(icon, size: 19, color: tint),
+                  alignment: Alignment.center,
+                  child: vector == null
+                      ? Icon(icon, size: 19, color: tint)
+                      : VectorIcon(vector!, size: 19, color: tint),
                 ),
                 const SizedBox(width: 14),
                 Expanded(

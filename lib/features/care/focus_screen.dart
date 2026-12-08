@@ -13,6 +13,7 @@ import '../../core/theme/comfort_settings.dart';
 import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/wm.dart';
+import '../goals/goal.dart';
 import '../goals/goal_logic.dart';
 import '../goals/goal_repository.dart';
 import '../profile/profile_repository.dart';
@@ -103,11 +104,16 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
 
   void _markDone(DayGoal item) {
     Buzz.light();
+    final day = ref.read(todayProvider);
+    final earned = earnedFor(item.goal.title, ref.read(dayRecordProvider(day)).value?.paid(except: item.goal.id) ?? 0);
     ref
         .read(goalRepositoryProvider)
-        .setDone(item.goal, day: ref.read(todayProvider), done: true)
+        .setDone(item.goal, day: day, done: true, drops: earned)
         .catchError((Object e, StackTrace s) => reportError(mounted ? context : null, e, s));
-    showMessage(context, '"${item.goal.title}" is done. Lovely work.');
+    showMessage(
+      context,
+      earned > 0 ? '"${item.goal.title}" is done. +$earned drops' : '"${item.goal.title}" is done. Lovely work.',
+    );
     context.pop();
   }
 
@@ -249,7 +255,10 @@ class _FocusScreenState extends ConsumerState<FocusScreen> {
         SizedBox(
           height: 22,
           child: nearlyDone && !_paused
-              ? Text('Almost done. Start wrapping up.', style: wmText(15, Colors.white.withValues(alpha: 0.92)))
+              ? Text(
+                  'Nearly there. A good moment to wind down.',
+                  style: wmText(15, Colors.white.withValues(alpha: 0.92)),
+                )
               : null,
         ),
         const SizedBox(height: 18),
@@ -353,6 +362,7 @@ class _Choice extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,

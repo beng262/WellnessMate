@@ -69,6 +69,7 @@ class _JellyBuddyState extends State<JellyBuddy> with SingleTickerProviderStateM
     return Semantics(
       label: 'Jellyfish friend',
       button: true,
+      onTap: _flip,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

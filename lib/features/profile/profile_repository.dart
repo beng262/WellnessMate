@@ -13,7 +13,7 @@ import 'user_profile.dart';
 
 /// Every collection under `users/{uid}`. Account deletion walks this list,
 /// so a new collection has to be added here too.
-const userCollections = ['tasks', 'days', 'diary_entries', 'friendRequests', 'cheers'];
+const userCollections = ['tasks', 'days', 'diary_entries', 'friendRequests', 'cheers', 'drops', 'blocked'];
 
 class ProfileRepository {
   ProfileRepository(this._db);
@@ -50,12 +50,16 @@ class ProfileRepository {
     return _user(uid).set(profile.toMap(), SetOptions(merge: true));
   }
 
-  /// Adds [item] to what's owned and puts it on (or in the room) straight
-  /// away. Whether it's affordable is checked by the caller.
-  Future<void> buy(String uid, ShopItem item, UserProfile current) {
+  /// Adds [item] to what's owned, under [id] if it's a second or third
+  /// copy, and puts it on (or in the room) straight away; or, when given,
+  /// saves [outfit] or [room] instead, such as a part just painted with a
+  /// bought paint. Whether it's affordable is checked by the caller.
+  Future<void> buy(String uid, ShopItem item, UserProfile current, {String? id, AxoOutfit? outfit, RoomSetup? room}) {
     return _user(uid).set({
-      'owned': FieldValue.arrayUnion([item.id]),
+      'owned': FieldValue.arrayUnion([id ?? item.id]),
       ..._use(item, current),
+      'outfit': ?outfit?.toMap(),
+      'room': ?room?.toMap(),
     }, SetOptions(merge: true));
   }
 
@@ -80,7 +84,9 @@ class ProfileRepository {
   }
 
   Map<String, Object?> _use(ShopItem item, UserProfile current) => {
-    if (item.morph != null) 'axoMorph': item.morph!.name,
+    // The sign-up colour is written too, so an older profile that never
+    // stored one keeps its first colour as its own.
+    if (item.morph != null) ...{'axoMorph': item.morph!.name, 'baseMorph': current.baseMorph.name},
     if (item.accessory != null) 'outfit': current.outfit.wearing(item.accessory!).toMap(),
     if (item.furniture != null) 'room': current.room.placing(item.furniture!).toMap(),
     if (item.style != null) 'room': current.room.styled(item.style!).toMap(),

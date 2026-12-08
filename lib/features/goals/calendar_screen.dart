@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -55,6 +57,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     final records = month.value ?? const <String, DayRecord>{};
     final finished = records[_selected]?.done ?? const <String, String>{};
 
+    // The days sit closer together on a narrow phone, so each still has
+    // room for its circle.
+    final gap = MediaQuery.sizeOf(context).width < 360 ? 4.0 : 10.0;
+
     // Monday first, with blanks before the 1st.
     final blanks = _month.weekday - 1;
     final daysInMonth = DateTime(_month.year, _month.month + 1, 0).day;
@@ -105,15 +111,39 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                   children: [
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceAround,
-                        children: [
-                          for (final label in const ['MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT', 'SUN'])
-                            SizedBox(
-                              width: 40,
-                              child: Text(label, textAlign: TextAlign.center, style: wmText(14, wm.bar)),
-                            ),
-                        ],
+                      // In columns as wide as the days under them, all in
+                      // one size: as big as the widest, WED, has room for.
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final column = (box.maxWidth - 6 * gap) / 7;
+                          final size = math.min(MediaQuery.textScalerOf(context).scale(14), column / 2.6);
+                          return Row(
+                            children: [
+                              for (final (i, label) in const [
+                                'MON',
+                                'TUE',
+                                'WED',
+                                'THU',
+                                'FRI',
+                                'SAT',
+                                'SUN',
+                              ].indexed) ...[
+                                if (i > 0) SizedBox(width: gap),
+                                Expanded(
+                                  child: Text(
+                                    label,
+                                    maxLines: 1,
+                                    softWrap: false,
+                                    overflow: TextOverflow.visible,
+                                    textAlign: TextAlign.center,
+                                    textScaler: TextScaler.noScaling,
+                                    style: wmText(size, wm.bar),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -122,11 +152,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                       child: GridView.builder(
                         shrinkWrap: true,
                         physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 7,
                           mainAxisSpacing: 6,
-                          crossAxisSpacing: 10,
-                          childAspectRatio: 1.15,
+                          crossAxisSpacing: gap,
+                          mainAxisExtent: 36,
                         ),
                         itemCount: blanks + daysInMonth,
                         itemBuilder: (context, index) {
@@ -142,6 +172,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                             label:
                                 '${DateFormat.MMMMd().format(date)}${isToday ? ', today' : ''}'
                                 '${active ? ', goals finished' : ''}',
+                            onTap: () => setState(() => _selected = key),
                             excludeSemantics: true,
                             child: GestureDetector(
                               onTap: () => setState(() => _selected = key),
@@ -155,20 +186,24 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                     color: selected ? wm.deep : null,
                                     border: isToday && !selected ? Border.all(color: wm.deep, width: 1.5) : null,
                                   ),
-                                  child: Column(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Text('${date.day}', style: wmText(16, selected ? Colors.white : wm.ink)),
-                                      // A small dot under days with something finished.
-                                      Container(
-                                        width: 4,
-                                        height: 4,
-                                        decoration: BoxDecoration(
-                                          shape: BoxShape.circle,
-                                          color: active ? (selected ? Colors.white : wm.deep) : Colors.transparent,
+                                  // Shrunk to stay inside its circle with big text.
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Column(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        Text('${date.day}', style: wmText(16, selected ? Colors.white : wm.ink)),
+                                        // A small dot under days with something finished.
+                                        Container(
+                                          width: 4,
+                                          height: 4,
+                                          decoration: BoxDecoration(
+                                            shape: BoxShape.circle,
+                                            color: active ? (selected ? Colors.white : wm.deep) : Colors.transparent,
+                                          ),
                                         ),
-                                      ),
-                                    ],
+                                      ],
+                                    ),
                                   ),
                                 ),
                               ),

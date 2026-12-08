@@ -7,6 +7,7 @@ import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/feedback.dart';
 import '../../core/widgets/text_prompt.dart';
 import '../../core/widgets/wm.dart';
+import '../../core/widgets/wm_icons.dart';
 import 'goal.dart';
 import 'goal_look.dart';
 import 'goal_repository.dart';
@@ -173,6 +174,7 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                           Semantics(
                             button: true,
                             label: 'Add goal',
+                            onTap: _add,
                             excludeSemantics: true,
                             child: Material(
                               color: _title.text.trim().isEmpty ? wm.mist : wm.text,
@@ -280,6 +282,12 @@ class _AddGoalScreenState extends ConsumerState<AddGoalScreen> {
                                 ),
                                 const SizedBox(width: 10),
                                 Expanded(child: Text(text, style: wmText(15, wm.ink, bold: true))),
+                                if (goalDrops(text) > dropsPerGoal) ...[
+                                  Text('+${goalDrops(text)}', style: wmText(13, const Color(0xFFC77800), bold: true)),
+                                  const SizedBox(width: 2),
+                                  const VectorIcon(WmIcon.drop, size: 12, color: Color(0xFFC77800)),
+                                  const SizedBox(width: 6),
+                                ],
                                 if (mode == null)
                                   IconTap(
                                     icon: Icons.close_rounded,
@@ -333,6 +341,7 @@ class _ModeChip extends StatelessWidget {
         button: true,
         selected: selected,
         label: label,
+        onTap: onTap,
         excludeSemantics: true,
         child: Material(
           color: selected ? Colors.white : Colors.white.withValues(alpha: 0.22),

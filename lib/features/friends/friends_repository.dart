@@ -19,6 +19,9 @@ import '../room/furniture.dart';
 /// - `publicProfiles/{uid}`: what friends see. Readable only by friends.
 /// - `users/{uid}/friendRequests/{fromUid}`, `users/{uid}/friends/{friendUid}`
 ///   and `users/{uid}/cheers/{id}`.
+/// - `users/{uid}/blocked/{otherUid}`: people who can't ask or send again.
+/// - `reports/{id}`: a friend or a note reported to the people who run the
+///   app. Written once; read only in the Firebase console.
 class FriendsRepository {
   FriendsRepository(this._db);
 
@@ -96,11 +99,61 @@ class FriendsRepository {
     return batch.commit();
   }
 
-  Future<void> cheer({required String from, required String fromName, required String to, required Cheer kind}) {
+  /// Unfriends [other] and stops them asking again; anything they've sent
+  /// that hasn't been read yet goes too. [name] is kept so the block can be
+  /// found and lifted later.
+  Future<void> block(String uid, String other, {required String name}) async {
+    final batch = _db.batch();
+    batch.set(_user(uid).collection('blocked').doc(other), {
+      'name': name.length > 40 ? name.substring(0, 40) : name,
+      'at': FieldValue.serverTimestamp(),
+    });
+    batch.delete(_user(uid).collection('friends').doc(other));
+    batch.delete(_user(other).collection('friends').doc(uid));
+    batch.delete(_user(uid).collection('friendRequests').doc(other));
+    await batch.commit();
+    final sent = await _user(uid).collection('cheers').where('fromUid', isEqualTo: other).get();
+    for (final d in sent.docs) {
+      await d.reference.delete();
+    }
+  }
+
+  Future<void> unblock(String uid, String other) => _user(uid).collection('blocked').doc(other).delete();
+
+  /// People blocked: their uid and the name they had.
+  Stream<Map<String, String>> watchBlocked(String uid) => _user(uid)
+      .collection('blocked')
+      .snapshots()
+      .map((snap) => {for (final d in snap.docs) d.id: d.data()['name'] as String? ?? 'Someone'});
+
+  /// Tells the people who run the app about [about], with the [note] it's
+  /// about if there is one.
+  Future<void> report({required String from, required String about, required ReportReason reason, String? note}) {
+    final text = note?.trim() ?? '';
+    return _db.collection('reports').add({
+      'from': from,
+      'about': about,
+      'reason': reason.name,
+      if (text.isNotEmpty) 'text': text.length > 300 ? text.substring(0, 300) : text,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Sends a prompt, with a [note] of up to [Cheer.maxNote] characters if
+  /// there is one; or, for [Cheer.visit], your axolotl comes round.
+  Future<void> cheer({
+    required String from,
+    required String fromName,
+    required String to,
+    required Cheer kind,
+    String? note,
+  }) {
+    final text = note?.trim() ?? '';
     return _user(to).collection('cheers').add({
       'fromUid': from,
       'fromName': fromName,
       'kind': kind.name,
+      if (text.isNotEmpty) 'note': text.length > Cheer.maxNote ? text.substring(0, Cheer.maxNote) : text,
       'createdAt': FieldValue.serverTimestamp(),
     });
   }
@@ -141,6 +194,7 @@ class FriendCard {
     this.room = RoomSetup.starter,
     this.streak = 0,
     this.weekDays = 0,
+    this.growth = 1,
   });
 
   /// First name only.
@@ -154,7 +208,10 @@ class FriendCard {
   /// Days with something done (or rested) in the last seven.
   final int weekDays;
 
-  factory FriendCard.of(UserProfile p, {required int streak, required int weekDays}) => FriendCard(
+  /// How grown up their axolotl is, so it visits at its own size.
+  final double growth;
+
+  factory FriendCard.of(UserProfile p, {required int streak, required int weekDays, double growth = 1}) => FriendCard(
     name: p.name.trim().split(RegExp(r'\s+')).first,
     petName: p.petName,
     morph: p.morph,
@@ -162,16 +219,18 @@ class FriendCard {
     room: p.room,
     streak: streak,
     weekDays: weekDays,
+    growth: growth,
   );
 
   factory FriendCard.fromMap(Map<String, dynamic> d) => FriendCard(
-    name: d['name'] as String? ?? '',
-    petName: d['petName'] as String? ?? UserProfile.defaultPetName,
-    morph: AxoMorph.fromStored(d['morph'] as String?),
+    name: d['name'] is String ? d['name'] as String : '',
+    petName: d['petName'] is String ? d['petName'] as String : UserProfile.defaultPetName,
+    morph: AxoMorph.fromStored(d['morph'] is String ? d['morph'] as String : null),
     outfit: AxoOutfit.fromMap(d['outfit']),
     room: RoomSetup.fromMap(d['room']),
-    streak: (d['streak'] as num?)?.toInt() ?? 0,
-    weekDays: (d['weekDays'] as num?)?.toInt() ?? 0,
+    streak: _number(d['streak'])?.toInt() ?? 0,
+    weekDays: (_number(d['weekDays'])?.toInt() ?? 0).clamp(0, 7),
+    growth: (_number(d['growth'])?.toDouble() ?? 1).clamp(0.0, 1.0),
   );
 
   Map<String, Object?> toMap() => {
@@ -182,7 +241,23 @@ class FriendCard {
     'room': room.toMap(),
     'streak': streak,
     'weekDays': weekDays,
+    'growth': growth,
   };
+
+  /// A number, or null for anything else a card might hold.
+  static num? _number(Object? value) => value is num && value.isFinite ? value : null;
+}
+
+/// Why someone or their note is being reported.
+enum ReportReason {
+  unkind('Unkind or hurtful'),
+  spam('Spam, or the same thing over and over'),
+  unsafe('Something unsafe'),
+  other('Something else');
+
+  const ReportReason(this.label);
+
+  final String label;
 }
 
 class FriendRequest {
@@ -201,29 +276,46 @@ class FriendRequest {
   );
 }
 
-/// Little things friends can send each other.
+/// Little things friends can send each other: a prompt, maybe with a note,
+/// for friends near or far. A visit brings your axolotl round.
 enum Cheer {
-  bubble('a bubble', 'Keep going, you\'ve got this!'),
+  hi('a hello', 'Hi!'),
+  glad('a hello', "So glad you're here."),
+  missedYou('a hug', 'Missed you!'),
+  loveYou('a heart', 'Love you.'),
+  wishYouWereHere('a wave', 'Wish you were here.'),
+  bubble('a bubble', "Keep going, you've got this!"),
   heart('a heart', 'Thinking of you today.'),
-  star('a star', 'So proud of you!');
+  star('a star', 'So proud of you!'),
+  visit('a visit', 'came round to visit!');
 
   const Cheer(this.label, this.message);
 
   final String label;
   final String message;
+
+  /// The ones to pick from; a visit is sent by visiting.
+  static const prompts = [hi, glad, missedYou, loveYou, wishYouWereHere, bubble, heart, star];
+
+  /// The longest note that can go with one.
+  static const maxNote = 140;
 }
 
 class ReceivedCheer {
-  const ReceivedCheer({required this.id, required this.fromName, required this.kind});
+  const ReceivedCheer({required this.id, required this.fromName, required this.kind, this.fromUid, this.note});
 
   final String id;
+  final String? fromUid;
   final String fromName;
   final Cheer kind;
+  final String? note;
 
   factory ReceivedCheer.fromMap(String id, Map<String, dynamic> d) => ReceivedCheer(
     id: id,
+    fromUid: d['fromUid'] as String?,
     fromName: d['fromName'] as String? ?? 'A friend',
     kind: Cheer.values.asNameMap()[d['kind']] ?? Cheer.bubble,
+    note: (d['note'] as String?)?.trim().isNotEmpty == true ? (d['note'] as String).trim() : null,
   );
 }
 
@@ -239,6 +331,10 @@ final friendIdsProvider = StreamProvider<List<String>>(
 
 final friendCardProvider = StreamProvider.family<FriendCard?, String>(
   (ref, uid) => ref.watch(friendsRepositoryProvider).watchCard(uid),
+);
+
+final blockedProvider = StreamProvider<Map<String, String>>(
+  (ref) => ref.watch(friendsRepositoryProvider).watchBlocked(requireUid(ref)),
 );
 
 final cheersProvider = StreamProvider<List<ReceivedCheer>>(

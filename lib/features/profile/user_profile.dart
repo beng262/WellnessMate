@@ -11,6 +11,7 @@ class UserProfile {
     required this.name,
     required this.petName,
     required this.morph,
+    AxoMorph? baseMorph,
     this.birthday,
     this.gender,
     this.createdAt,
@@ -19,7 +20,7 @@ class UserProfile {
     this.owned = const {},
     this.care = CareState.fresh,
     this.friendCode,
-  });
+  }) : baseMorph = baseMorph ?? morph;
 
   static const defaultPetName = 'Axo';
   static const maxNameLength = 40;
@@ -28,6 +29,10 @@ class UserProfile {
   final String name;
   final String petName;
   final AxoMorph morph;
+
+  /// The colour chosen at sign-up: always yours, while every other colour
+  /// comes from the market.
+  final AxoMorph baseMorph;
   final DateTime? birthday;
   final String? gender;
   final DateTime? createdAt;
@@ -54,6 +59,8 @@ class UserProfile {
           : defaultPetName,
       // The first version stored the colour as `axoColor`.
       morph: AxoMorph.fromStored((data['axoMorph'] ?? data['axoColor']) as String?),
+      // Older profiles didn't keep it, so their colour then is their own.
+      baseMorph: AxoMorph.fromStored((data['baseMorph'] ?? data['axoMorph'] ?? data['axoColor']) as String?),
       birthday: _date(data['birthday']),
       gender: (data['gender'] as String?)?.isNotEmpty == true ? data['gender'] as String : null,
       createdAt: _date(data['createdAt']),
@@ -72,6 +79,7 @@ class UserProfile {
     'name': name,
     'petName': petName,
     'axoMorph': morph.name,
+    'baseMorph': baseMorph.name,
     'birthday': birthday == null ? null : Timestamp.fromDate(birthday!),
     'gender': gender,
   };
@@ -81,6 +89,7 @@ class UserProfile {
       name: name ?? this.name,
       petName: petName ?? this.petName,
       morph: morph ?? this.morph,
+      baseMorph: baseMorph,
       birthday: birthday,
       gender: gender,
       createdAt: createdAt,

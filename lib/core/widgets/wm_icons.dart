@@ -81,17 +81,17 @@ enum WmIcon {
       ),
     ],
   ),
-  // A little shop: a scalloped awning over a counter with a door.
+  // The market: a sea chest, the kind found on the sea floor.
   shop(
     Rect.fromLTRB(0, 0, 24, 24),
     [
+      IconLayer('M4 10.5V8.5C4 6 6 4 8.5 4H15.5C18 4 20 6 20 8.5V10.5H4Z', stroke: 2),
+      IconLayer('M4 10.5V18.5C4 19.33 4.67 20 5.5 20H18.5C19.33 20 20 19.33 20 18.5V10.5', stroke: 2),
       IconLayer(
-        'M4.6 3.5H19.4L21 8C21 9.66 19.66 11 18 11C16.34 11 15 9.66 15 8C15 9.66 13.66 11 12 11C10.34 11 9 9.66 9 8C9 9.66 7.66 11 6 11C4.34 11 3 9.66 3 8L4.6 3.5Z',
-        stroke: 2,
+        'M10.6 9.2H13.4V12.6C13.4 13.15 12.95 13.6 12.4 13.6H11.6C11.05 13.6 10.6 13.15 10.6 12.6V9.2Z',
+        stroke: 1,
+        fill: true,
       ),
-      IconLayer('M9 8L9.7 3.5M15 8L14.3 3.5', stroke: 1.6),
-      IconLayer('M5 11.4V20.5C5 21.33 5.67 22 6.5 22H17.5C18.33 22 19 21.33 19 20.5V11.4', stroke: 2),
-      IconLayer('M9.8 22V17.2C9.8 16.1 10.7 15.2 11.8 15.2H12.2C13.3 15.2 14.2 16.1 14.2 17.2V22', stroke: 2),
     ],
   );
 

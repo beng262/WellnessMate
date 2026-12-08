@@ -161,6 +161,7 @@ class _JournalEditorScreenState extends ConsumerState<JournalEditorScreen> {
                           button: true,
                           selected: _mood == mood,
                           label: mood.label,
+                          onTap: () => setState(() => _mood = mood),
                           excludeSemantics: true,
                           child: GestureDetector(
                             onTap: () => setState(() => _mood = mood),

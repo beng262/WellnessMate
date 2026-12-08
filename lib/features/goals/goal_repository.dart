@@ -1,11 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/axo/axo_stage.dart';
 import '../../core/day.dart';
 import '../../core/providers.dart';
 import '../auth/auth_repository.dart';
 import 'goal.dart';
 import 'goal_logic.dart';
+
+export '../../core/axo/axo_stage.dart';
 
 /// Daily goals every new account starts with.
 const starterGoals = [
@@ -71,14 +74,16 @@ class GoalRepository {
     return doc.set({...goal.toMap(), 'createdAt': FieldValue.serverTimestamp()});
   }
 
-  /// Marks [goal] done or not done on [day]. Safe to repeat.
-  Future<void> setDone(Goal goal, {required String day, required bool done}) {
+  /// Marks [goal] done on [day], or not. [drops] is what it earned. Safe
+  /// to repeat.
+  Future<void> setDone(Goal goal, {required String day, required bool done, int drops = 0}) {
     final batch = _db.batch();
     batch.set(
       _days.doc(day),
       {
         'day': day,
         'done': {goal.id: done ? goal.title : FieldValue.delete()},
+        'drops': {goal.id: done ? drops : FieldValue.delete()},
         'updatedAt': FieldValue.serverTimestamp(),
       },
       SetOptions(merge: true),
@@ -174,12 +179,21 @@ final monthRecordsProvider = StreamProvider.family<Map<String, DayRecord>, Strin
 
 /// What the profile shows about you and your axolotl.
 class PetStats {
-  const PetStats({required this.streak, required this.goalsDone, required this.activeDays, this.weekDays = 0});
+  const PetStats({
+    required this.streak,
+    required this.goalsDone,
+    required this.activeDays,
+    this.weekDays = 0,
+    this.dropsEarned = 0,
+  });
 
   final int streak;
 
   /// Goals finished, all time.
   final int goalsDone;
+
+  /// Drops earned by finishing goals, all time.
+  final int dropsEarned;
 
   /// Days with at least one goal finished.
   final int activeDays;
@@ -187,9 +201,24 @@ class PetStats {
   /// Active days among the last seven, today included.
   final int weekDays;
 
-  /// The axolotl grows a millimetre for every goal finished, from 2 cm up to
-  /// a grown-up 30 cm.
-  double get heightCm => (2 + goalsDone * 0.1).clamp(2, 30).toDouble();
+  /// How grown up the axolotl is drawn, from 0.1 when you first meet to 1
+  /// after [AxoStage.grownAt] days of showing up. Days are never lost, so
+  /// it never shrinks.
+  double get growth => AxoStage.growthAt(activeDays);
+
+  AxoStage get stage => AxoStage.of(activeDays);
+
+  /// Days of showing up until it reaches the next stage, or null once it's
+  /// grown.
+  int? get daysToNextStage => switch (stage.next) {
+    final next? => next.from - activeDays,
+    null => null,
+  };
+
+  /// It grows with every day shown up, from a 2 cm hatchling to a grown-up
+  /// 25 cm. (By days, not goals, so doing more in a day never grows it
+  /// faster.)
+  double get heightCm => 2 + 23 * (activeDays / AxoStage.grownAt).clamp(0.0, 1.0);
 
   String get friendship => switch (activeDays) {
     0 => 'Just met',
@@ -210,6 +239,7 @@ final petStatsProvider = Provider<AsyncValue<PetStats>>((ref) {
     return PetStats(
       streak: gentleStreak(active, today),
       goalsDone: days.fold(0, (total, d) => total + d.done.length),
+      dropsEarned: days.fold(0, (total, d) => total + d.earned),
       activeDays: active.length,
       weekDays: [for (var i = 0; i < 7; i++) shiftDay(today, -i)].where(active.contains).length,
     );

@@ -20,6 +20,7 @@ import '../room/furniture.dart';
 import '../room/room_scene.dart';
 import '../room/room_view.dart';
 import 'catalog.dart';
+import 'get_drops_sheet.dart';
 import '../../core/theme/comfort_settings.dart';
 
 /// The shop: new colours, things to wear and furniture, bought with drops.
@@ -42,6 +43,9 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
   AxoPart _part = AxoPart.gills;
   final _axo = GlobalKey<LivingAxoState>();
 
+  /// Notes float above the bar along the bottom, not over its button.
+  static const _aboveBar = 104.0;
+
   @override
   void initState() {
     super.initState();
@@ -57,9 +61,13 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final item = _trying;
     return (
       item?.morph ?? p.morph,
-      item?.accessory == null ? p.outfit : p.outfit.wearing(item!.accessory!),
       switch (item) {
-        ShopItem(:final furniture?) => p.room.placing(furniture),
+        ShopItem(:final accessory?) => p.outfit.wearing(accessory),
+        ShopItem(:final paint?) => p.outfit.painting(_part, paint),
+        _ => p.outfit,
+      },
+      switch (item) {
+        ShopItem(:final furniture?) when p.room.count(furniture) < RoomSetup.maxCopies => p.room.placing(furniture),
         ShopItem(:final style?) => p.room.styled(style),
         _ => p.room,
       },
@@ -78,19 +86,42 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     final repo = ref.read(profileRepositoryProvider);
     void failed(Object e, StackTrace stack) =>
         reportError(mounted ? context : null, e, stack, message: "Couldn't save that. Try again.");
+    final f = item.furniture;
 
     if (!owns(profile, item, shownUp: _shownUp)) {
-      if (drops < item.price) return;
+      // Gifts only come from showing up.
+      if (item.gift) return;
+      if (drops < item.price) {
+        showGetDropsSheet(context, need: item.price - drops);
+        return;
+      }
       Buzz.medium();
-      repo.buy(uid, item, profile).catchError(failed);
+      repo
+          .buy(uid, item, profile, outfit: item.paint == null ? null : profile.outfit.painting(_part, item.paint))
+          .catchError(failed);
       _axo.currentState?.celebrate();
-      showMessage(context, 'You got the ${item.name}!');
+      showMessage(context, 'You got the ${item.name}!', above: _aboveBar);
+    } else if (f != null) {
+      // Place another copy already owned, or buy one more, up to three.
+      final copies = copiesOwned(profile, f, shownUp: _shownUp);
+      if (profile.room.count(f) < copies) {
+        Buzz.select();
+        repo.setRoom(uid, profile.room.placing(f)).catchError(failed);
+        _axo.currentState?.boop();
+      } else if (copies < RoomSetup.maxCopies) {
+        if (drops < item.price) {
+          showGetDropsSheet(context, need: item.price - drops);
+          return;
+        }
+        Buzz.medium();
+        repo.buy(uid, item, profile, id: nextCopyId(profile, f, shownUp: _shownUp)).catchError(failed);
+        _axo.currentState?.celebrate();
+        showMessage(context, 'Another ${item.name}!', above: _aboveBar);
+      }
     } else if (_inUse(profile, item)) {
-      // Take it off, or out of the room. A colour can't be "taken off".
+      // Take it off. A colour or a wall, door or floor can't be "taken off".
       if (item.accessory != null) {
         repo.setOutfit(uid, profile.outfit.without(item.accessory!.slot)).catchError(failed);
-      } else if (item.furniture != null) {
-        repo.setRoom(uid, profile.room.clearing(item.furniture!.slot)).catchError(failed);
       }
     } else {
       Buzz.select();
@@ -100,7 +131,21 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
     setState(() => _trying = null);
   }
 
-  /// Painting is free and saves straight away.
+  /// Takes the newest [f] out of the room; it stays owned.
+  void _takeOut(UserProfile profile, Furniture f) {
+    final uid = ref.read(currentUidProvider);
+    if (uid == null) return;
+    Buzz.select();
+    ref
+        .read(profileRepositoryProvider)
+        .setRoom(uid, profile.room.removing(f))
+        .catchError(
+          (Object e, StackTrace stack) =>
+              reportError(mounted ? context : null, e, stack, message: "Couldn't save that. Try again."),
+        );
+  }
+
+  /// Painting with a paint already owned saves straight away.
   void _repaint(AxoOutfit outfit) {
     final uid = ref.read(currentUidProvider);
     if (uid == null) return;
@@ -113,6 +158,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
               reportError(mounted ? context : null, e, stack, message: "Couldn't save that. Try again."),
         );
     _axo.currentState?.boop();
+    setState(() => _trying = null);
   }
 
   @override
@@ -141,7 +187,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   ? const Center(child: CircularProgressIndicator(color: Colors.white))
                   : Column(
                       children: [
-                        _Header(drops: drops),
+                        _Header(drops: drops, onGetDrops: () => showGetDropsSheet(context)),
                         _Stage(
                           profile: profile,
                           preview: _preview(profile),
@@ -162,8 +208,12 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                             child: _PaintPicker(
                               profile: profile,
                               part: _part,
+                              trying: _trying?.paint,
                               onPart: (part) => setState(() => _part = part),
                               onPaint: _repaint,
+                              onTry: (paint) => setState(
+                                () => _trying = _trying?.paint == paint ? null : itemForPaint(paint),
+                              ),
                             ),
                           )
                         else
@@ -208,16 +258,25 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                     child: child,
                   ),
                 ),
-                child: profile == null || _trying == null
-                    ? const SizedBox.shrink()
-                    : _ActionBar(
-                        key: ValueKey(_trying!.id),
-                        item: _trying!,
-                        owned: owns(profile, _trying!, shownUp: _shownUp),
-                        inUse: _inUse(profile, _trying!),
-                        drops: drops ?? 0,
-                        onPressed: () => _act(profile, _trying!, drops ?? 0),
-                      ),
+                child: switch ((profile, _trying)) {
+                  (final profile?, final item?) => _ActionBar(
+                    key: ValueKey(item.id),
+                    item: item,
+                    owned: owns(profile, item, shownUp: _shownUp),
+                    inUse: _inUse(profile, item),
+                    drops: drops,
+                    placed: item.furniture == null ? 0 : profile.room.count(item.furniture!),
+                    copies: item.furniture == null ? 0 : copiesOwned(profile, item.furniture!, shownUp: _shownUp),
+                    // Only what's on show can be acted on: not a bar on its
+                    // way out, and not before the balance is known.
+                    onPressed: () {
+                      if (drops != null && identical(_trying, item)) _act(profile, item, drops);
+                    },
+                    onTakeOut: item.furniture == null ? null : () => _takeOut(profile, item.furniture!),
+                    shownUp: _shownUp,
+                  ),
+                  _ => const SizedBox.shrink(),
+                },
               ),
             ),
           ],
@@ -228,9 +287,10 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.drops});
+  const _Header({required this.drops, required this.onGetDrops});
 
   final int? drops;
+  final VoidCallback onGetDrops;
 
   @override
   Widget build(BuildContext context) {
@@ -243,16 +303,35 @@ class _Header extends StatelessWidget {
           const SizedBox(width: 4),
           Semantics(header: true, child: Text('Market', style: wmText(26, Colors.white, bold: true))),
           const Spacer(),
-          Container(
-            height: 34,
-            padding: const EdgeInsets.only(left: 14, right: 10),
-            decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17)),
-            child: Row(
-              children: [
-                Text(drops == null ? '...' : '$drops', style: wmText(16, wm.tint(const Color(0xFF0054A3)))),
-                const SizedBox(width: 5),
-                VectorIcon(WmIcon.drop, size: 18, color: wm.tint(const Color(0xFF2595FF))),
-              ],
+          Semantics(
+            button: true,
+            label: '${drops == null ? '' : '${dropsText(drops!)} drops. '}Get more drops',
+            onTap: onGetDrops,
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: onGetDrops,
+              child: Container(
+                height: 34,
+                padding: const EdgeInsets.only(left: 14, right: 4),
+                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(17)),
+                child: Row(
+                  children: [
+                    Text(
+                      drops == null ? '...' : dropsText(drops!),
+                      style: wmText(16, wm.tint(const Color(0xFF0054A3))),
+                    ),
+                    const SizedBox(width: 5),
+                    VectorIcon(WmIcon.drop, size: 18, color: wm.tint(const Color(0xFF2595FF))),
+                    const SizedBox(width: 6),
+                    Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(color: wm.deep, shape: BoxShape.circle),
+                      child: const Icon(Icons.add_rounded, size: 18, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ],
@@ -364,6 +443,7 @@ const _tabIcons = {
   ShopTab.room: Icons.chair_rounded,
   ShopTab.wallDecor: Icons.filter_frames_rounded,
   ShopTab.wallpaper: Icons.wallpaper_rounded,
+  ShopTab.windows: Icons.window_rounded,
   ShopTab.doors: Icons.door_front_door_rounded,
   ShopTab.floors: Icons.texture_rounded,
 };
@@ -390,6 +470,7 @@ class _Tabs extends StatelessWidget {
                 button: true,
                 selected: tab == selected,
                 label: tab.label,
+                onTap: () => onSelect(tab),
                 excludeSemantics: true,
                 child: GestureDetector(
                   onTap: () => onSelect(tab),
@@ -446,7 +527,8 @@ class _ItemCard extends StatelessWidget {
       button: true,
       selected: selected,
       label:
-          '${item.name}, ${status ?? '${item.price} drops${item.giftAt != null ? ', or free after ${item.giftAt} days' : ''}'}. Try it',
+          '${item.name}, ${status ?? (item.gift ? 'a gift after ${item.giftAt} days of showing up' : '${dropsText(item.price)} drops')}. Try it',
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
@@ -518,15 +600,22 @@ class _ItemCard extends StatelessWidget {
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text('${item.price}', style: wmText(13, wm.tint(const Color(0xFF0054A3)), bold: true)),
-                        const SizedBox(width: 3),
-                        VectorIcon(WmIcon.drop, size: 12, color: wm.tint(const Color(0xFF2595FF))),
-                        // Or free once you've shown up enough days.
-                        if (item.giftAt != null) ...[
-                          const SizedBox(width: 5),
+                        // A gift says the day it comes; everything else
+                        // its price.
+                        if (item.gift) ...[
                           Icon(Icons.card_giftcard_rounded, size: 12, color: wm.tint(const Color(0xFF0054A3))),
-                          const SizedBox(width: 2),
-                          Text('${item.giftAt}d', style: wmText(12, wm.tint(const Color(0xFF0054A3)))),
+                          const SizedBox(width: 3),
+                          Text(
+                            'Day ${item.giftAt}',
+                            style: wmText(13, wm.tint(const Color(0xFF0054A3)), bold: true),
+                          ),
+                        ] else ...[
+                          Text(
+                            dropsText(item.price),
+                            style: wmText(13, wm.tint(const Color(0xFF0054A3)), bold: true),
+                          ),
+                          const SizedBox(width: 3),
+                          VectorIcon(WmIcon.drop, size: 12, color: wm.tint(const Color(0xFF2595FF))),
                         ],
                       ],
                     ),
@@ -556,6 +645,22 @@ class ShopItemPicture extends StatelessWidget {
         }
         if (item.style != null) return RoomStylePicture(style: item.style!, size: box);
         if (item.morph != null) return AxoAvatar(morph: item.morph!, height: box);
+        if (item.colours != null) {
+          return FurniturePicture(furniture: item.colours!, size: box, morph: profile.morph);
+        }
+        if (item.paint != null) {
+          return Center(
+            child: Container(
+              width: box * 0.6,
+              height: box * 0.6,
+              decoration: BoxDecoration(
+                color: item.paint!.color,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 4),
+              ),
+            ),
+          );
+        }
         // Accessories: a close-up of your axolotl wearing it; markings show
         // the whole axolotl.
         final a = item.accessory!;
@@ -582,7 +687,8 @@ class ShopItemPicture extends StatelessWidget {
   }
 }
 
-/// Buy, wear, place or take off whatever is being tried.
+/// Buy, wear, place or take off whatever is being tried. Furniture can be
+/// placed up to as many times as it's owned, and bought up to three times.
 class _ActionBar extends StatelessWidget {
   const _ActionBar({
     super.key,
@@ -591,32 +697,67 @@ class _ActionBar extends StatelessWidget {
     required this.inUse,
     required this.drops,
     required this.onPressed,
+    this.placed = 0,
+    this.copies = 0,
+    this.onTakeOut,
+    this.shownUp = 0,
   });
 
   final ShopItem item;
   final bool owned;
   final bool inUse;
-  final int drops;
+
+  /// The balance, or null while it's loading: nothing can be bought yet.
+  final int? drops;
   final VoidCallback onPressed;
+
+  /// For furniture: how many are in the room, and how many are owned.
+  final int placed;
+  final int copies;
+  final VoidCallback? onTakeOut;
+
+  /// Days shown up, for how far off a gift is.
+  final int shownUp;
 
   @override
   Widget build(BuildContext context) {
     final wm = context.wm;
-    final short = !owned && drops < item.price;
+    final isPiece = item.furniture != null;
+    // Buying the first one, or another copy.
+    final buying = !item.gift && (!owned || (isPiece && placed >= copies && copies < RoomSetup.maxCopies));
+    final have = drops;
+    final short = buying && have != null && have < item.price;
     final String label;
-    if (!owned) {
-      label = short ? 'Need ${item.price - drops} more drops' : 'Buy for ${item.price}';
+    String? hint;
+    var enabled = true;
+    if (item.gift && !owned) {
+      // Never sold: it comes with showing up.
+      final left = item.giftAt! - shownUp;
+      label = 'A gift on day ${item.giftAt}';
+      hint = '$left more ${left == 1 ? 'day' : 'days'} of showing up';
+      enabled = false;
+    } else if (short) {
+      label = 'Get ${dropsText(item.price - have)} more';
+      hint = '${owned ? 'Another costs' : 'Costs'} ${dropsText(item.price)} · you have ${dropsText(have)}';
+    } else if (buying) {
+      label = owned ? 'Buy another for ${dropsText(item.price)}' : 'Buy for ${dropsText(item.price)}';
+      if (owned) hint = '$placed of ${RoomSetup.maxCopies} in your room';
+      if (have == null) enabled = false;
+    } else if (isPiece) {
+      if (placed < copies) {
+        label = placed == 0 ? 'Place it' : 'Place another';
+      } else {
+        label = 'All ${RoomSetup.maxCopies} placed';
+        enabled = false;
+      }
+      if (placed > 0) hint = '$placed of $copies in your room';
     } else if (inUse) {
-      label = item.morph != null
-          ? 'Your colour'
-          : (item.style != null ? 'In your room' : (item.furniture != null ? 'Take it out' : 'Take it off'));
+      label = item.morph != null ? 'Your colour' : (item.style != null ? 'In your room' : 'Take it off');
+      // A colour, wallpaper, door or floor is swapped, never taken away.
+      enabled = item.accessory != null;
     } else {
-      label = item.morph != null
-          ? 'Use this colour'
-          : (item.style != null ? 'Use this' : (item.furniture != null ? 'Place it' : 'Wear it'));
+      label = item.morph != null ? 'Use this colour' : (item.style != null ? 'Use this' : 'Wear it');
     }
-    // A colour, wallpaper, door or floor is swapped, never taken away.
-    final enabled = !short && !(inUse && (item.morph != null || item.style != null));
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
@@ -624,64 +765,90 @@ class _ActionBar extends StatelessWidget {
         boxShadow: [BoxShadow(color: wm.deep.withValues(alpha: 0.2), blurRadius: 18, offset: const Offset(0, 6))],
       ),
       padding: const EdgeInsets.fromLTRB(20, 10, 10, 10),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: wmText(20, wm.ink, bold: true)),
-                if (short) Text('$dropsPerGoal drops for every goal', style: wmText(13, wm.pale)),
-              ],
+      child: LayoutBuilder(
+        builder: (context, bar) => Row(
+          children: [
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(item.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: wmText(20, wm.ink, bold: true)),
+                  if (hint != null)
+                    Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: wmText(13, wm.pale)),
+                  if (isPiece && placed > 0 && onTakeOut != null)
+                    GestureDetector(
+                      onTap: onTakeOut,
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text('Take one out', style: wmText(14, wm.deep, bold: true)),
+                      ),
+                    ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: SizedBox(
-              height: 48,
-              child: FilledButton(
-                onPressed: enabled ? onPressed : null,
-                style: FilledButton.styleFrom(
-                  backgroundColor: wm.deep,
-                  disabledBackgroundColor: wm.mist,
-                  foregroundColor: Colors.white,
-                  disabledForegroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(horizontal: 18),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-                  textStyle: wmText(16, Colors.white, bold: true),
-                ),
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(label),
-                      if (!owned && !short) ...[
-                        const SizedBox(width: 5),
-                        const VectorIcon(WmIcon.drop, size: 16, color: Colors.white),
+            const SizedBox(width: 12),
+            // At the right end, as wide as its words need: up to most of the
+            // bar, so they stay readable and the name gives way first.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: bar.maxWidth * 0.62),
+              child: SizedBox(
+                height: 48,
+                child: FilledButton(
+                  onPressed: enabled ? onPressed : null,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: wm.deep,
+                    disabledBackgroundColor: wm.mist,
+                    foregroundColor: Colors.white,
+                    disabledForegroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 18),
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+                    textStyle: wmText(16, Colors.white, bold: true),
+                  ),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(label),
+                        if (buying) ...[
+                          const SizedBox(width: 5),
+                          const VectorIcon(WmIcon.drop, size: 16, color: Colors.white),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
 }
 
-/// Painting the axolotl's parts: pick a part, then a colour. Free, and saved
-/// straight away; "Own colour" gives a part back its colour's own.
+/// Painting the axolotl's parts: pick a part, then a colour. A paint is
+/// bought once and works on every part; one already owned goes on straight
+/// away, and "Own colour" gives a part back its colour's own.
 class _PaintPicker extends StatelessWidget {
-  const _PaintPicker({required this.profile, required this.part, required this.onPart, required this.onPaint});
+  const _PaintPicker({
+    required this.profile,
+    required this.part,
+    required this.trying,
+    required this.onPart,
+    required this.onPaint,
+    required this.onTry,
+  });
 
   final UserProfile profile;
   final AxoPart part;
+
+  /// A paint being tried before it's bought.
+  final AxoPaint? trying;
   final ValueChanged<AxoPart> onPart;
   final ValueChanged<AxoOutfit> onPaint;
+  final ValueChanged<AxoPaint> onTry;
 
   @override
   Widget build(BuildContext context) {
@@ -696,11 +863,13 @@ class _PaintPicker extends StatelessWidget {
       required bool selected,
       required VoidCallback onTap,
       bool own = false,
+      bool locked = false,
     }) {
       return Semantics(
         button: true,
         selected: selected,
-        label: label,
+        label: locked ? '$label, ${dropsText(paintPrice)} drops. Try it' : label,
+        onTap: onTap,
         excludeSemantics: true,
         child: GestureDetector(
           onTap: onTap,
@@ -720,7 +889,19 @@ class _PaintPicker extends StatelessWidget {
                           size: 20,
                           color: color.computeLuminance() > 0.5 ? wm.deep : Colors.white,
                         )
-                      : null),
+                      // Not bought yet: a little drop says it's in the market.
+                      : (locked
+                            ? Align(
+                                alignment: Alignment.bottomRight,
+                                child: Container(
+                                  width: 16,
+                                  height: 16,
+                                  padding: const EdgeInsets.all(2.5),
+                                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                                  child: VectorIcon(WmIcon.drop, size: 11, color: wm.tint(const Color(0xFF2595FF))),
+                                ),
+                              )
+                            : null)),
           ),
         ),
       );
@@ -769,6 +950,7 @@ class _PaintPicker extends StatelessWidget {
                 child: Row(
                   children: [
                     Expanded(child: Text('${part.label} colour', style: wmTitle(17, wm.deep))),
+                    Text('${dropsText(paintPrice)} each', style: wmText(13, wm.pale)),
                     if (outfit.painted)
                       TextButton(
                         onPressed: () => onPaint(outfit.unpainted()),
@@ -796,17 +978,26 @@ class _PaintPicker extends StatelessWidget {
                   swatch(
                     color: ownColour(profile.morph, part),
                     label: 'Own colour',
-                    selected: current == null,
+                    selected: trying == null && current == null,
                     own: true,
                     onTap: () => onPaint(outfit.painting(part, null)),
                   ),
                   for (final paint in AxoPaint.values)
-                    swatch(
-                      color: paint.color,
-                      label: paint.label,
-                      selected: current == paint,
-                      onTap: () => onPaint(outfit.painting(part, paint)),
-                    ),
+                    if (ownsPaint(profile, paint))
+                      swatch(
+                        color: paint.color,
+                        label: paint.label,
+                        selected: trying == null && current == paint,
+                        onTap: () => onPaint(outfit.painting(part, paint)),
+                      )
+                    else
+                      swatch(
+                        color: paint.color,
+                        label: paint.label,
+                        selected: trying == paint,
+                        locked: true,
+                        onTap: () => onTry(paint),
+                      ),
                 ],
               ),
             ],

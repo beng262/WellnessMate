@@ -11,6 +11,7 @@ import '../../core/theme/wm_palette.dart';
 import '../../core/axo/living_axo.dart';
 import '../../core/widgets/wm.dart';
 import '../goals/goal_repository.dart';
+import '../goals/habit_sheets.dart';
 import '../goals/habits.dart';
 import '../shop/catalog.dart';
 import '../journal/journal_entry.dart';
@@ -95,7 +96,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     const SizedBox(height: 12),
                   ] else
                     const SizedBox(height: 6),
-                  _HabitsStrip(shownUp: stats?.activeDays ?? 0, habits: ref.watch(graduatedProvider).length),
+                  _HabitsStrip(
+                    shownUp: stats?.activeDays ?? 0,
+                    habits: ref.watch(graduatedProvider).length,
+                    width: 290 * scale,
+                  ),
                   const SizedBox(height: 12),
                   Semantics(header: true, child: Text('Diary', style: wmText(24, Colors.white, bold: true))),
                   const SizedBox(height: 8),
@@ -132,21 +137,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
 /// Habits made your own and gifts for showing up; opens the full list.
 class _HabitsStrip extends StatelessWidget {
-  const _HabitsStrip({required this.shownUp, required this.habits});
+  const _HabitsStrip({required this.shownUp, required this.habits, required this.width});
 
   final int shownUp;
   final int habits;
+
+  /// As wide as the streak bar above it.
+  final double width;
 
   @override
   Widget build(BuildContext context) {
     final wm = context.wm;
     final next = nextGift(shownUp);
-    final left = habits == 0
-        ? 'Habits you make your own'
-        : (habits == 1 ? '1 habit made yours' : '$habits habits made yours');
-    final right = next == null ? 'Every gift found' : 'Next gift in ${next.$2 - shownUp}d';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 18),
+    final left = habits == 0 ? 'Your habits' : (habits == 1 ? '1 habit' : '$habits habits');
+    final right = next == null
+        ? 'All gifts found'
+        : 'Gift in ${next.$2 - shownUp} ${next.$2 - shownUp == 1 ? 'day' : 'days'}';
+    return SizedBox(
+      width: width,
       child: Material(
         color: Colors.white,
         borderRadius: BorderRadius.circular(23),
@@ -171,13 +179,13 @@ class _HabitsStrip extends StatelessWidget {
                     left,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: wmText(14, wm.deep, bold: true),
+                    style: wmText(15, wm.deep, bold: true),
                   ),
                 ),
                 Icon(Icons.card_giftcard_rounded, size: 18, color: wm.base),
-                const SizedBox(width: 5),
-                Text(right, style: wmText(13, wm.base)),
                 const SizedBox(width: 6),
+                Text(right, maxLines: 1, style: wmText(14, wm.base, bold: true)),
+                const SizedBox(width: 4),
                 Icon(Icons.chevron_right_rounded, size: 22, color: wm.base),
                 const SizedBox(width: 8),
               ],
@@ -268,6 +276,8 @@ String petAge(DateTime? createdAt, DateTime now) {
         now.day,
       ).difference(DateTime(createdAt.year, createdAt.month, createdAt.day)).inDays +
       1;
+  // A phone with its date set back mustn't make it younger than new.
+  if (days < 1) return '1 day';
   if (days < 60) return days == 1 ? '1 day' : '$days days';
   final months = days ~/ 30;
   if (months < 24) return '$months months';
@@ -413,18 +423,62 @@ class _PetCard extends StatelessWidget {
               morph: p.morph,
               outfit: p.outfit,
               height: 124,
+              growth: stats?.growth ?? 1,
               semanticLabel: '${p.petName}, your axolotl',
             ),
           ),
-          Positioned(
-            left: 18,
-            top: 46,
-            width: 120,
-            child: Text(
-              'Finish goals to help ${p.petName} grow!',
-              style: wmText(13, wm.pale),
+          // How grown up it is; opens every stage.
+          if (stats case final stats?)
+            Positioned(
+              left: 12,
+              top: 44,
+              width: 132,
+              height: 50,
+              child: Semantics(
+                button: true,
+                label:
+                    '${stats.stage.label}, level ${stats.stage.level} of ${AxoStage.values.length}. '
+                    'See how ${p.petName} grows',
+                onTap: () => showGrowingUpSheet(context, shownUp: stats.activeDays, profile: p),
+                excludeSemantics: true,
+                child: Material(
+                  color: Colors.transparent,
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => showGrowingUpSheet(context, shownUp: stats.activeDays, profile: p),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 6),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(Icons.spa_rounded, size: 15, color: Color(0xFF2FBF98)),
+                              const SizedBox(width: 4),
+                              Flexible(
+                                child: Text(
+                                  stats.stage.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: wmText(14, wm.deep, bold: true),
+                                ),
+                              ),
+                              Icon(Icons.chevron_right_rounded, size: 18, color: wm.pale),
+                            ],
+                          ),
+                          Text(
+                            'Level ${stats.stage.level} of ${AxoStage.values.length}',
+                            maxLines: 1,
+                            style: wmText(12, wm.pale),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
             ),
-          ),
         ] else
           const Positioned(
             left: 0,

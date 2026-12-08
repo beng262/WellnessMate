@@ -28,6 +28,19 @@ void main() {
     expect((await db.collection('users').doc('someone-else').collection('tasks').get()).docs, isEmpty);
   });
 
+  test('a goal unticked and ticked again is paid once, for what it earned the last time', () async {
+    await goals.addGoal(title: 'Walk', repeatsDaily: true, today: today);
+    final g = await onlyGoal();
+    await goals.setDone(g, day: today, done: true, drops: 7);
+    expect((await goals.watchDay(today).first).earned, 7);
+    await goals.setDone(g, day: today, done: false);
+    expect((await goals.watchDay(today).first).earned, 0);
+    await goals.setDone(g, day: today, done: true, drops: 5);
+    final day = await goals.watchDay(today).first;
+    expect(day.paid(), 1);
+    expect(day.earned, 5);
+  });
+
   test('marking a daily goal done records it on the day, and can be undone', () async {
     await goals.addGoal(title: 'Walk', repeatsDaily: true, today: today);
     final g = await onlyGoal();

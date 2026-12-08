@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'axo_geometry.dart';
 import 'axo_morph.dart';
 import 'axo_outfit.dart';
+import 'axo_stage.dart';
 
 /// One frame of the axolotl's body language. Angles are in radians, lengths
 /// in drawing units (the axolotl is 390 units tall).
@@ -50,6 +51,9 @@ class AxoPose {
   double lean = 0;
   double rise = 0;
 
+  /// How far it has swum sideways, in drawing units.
+  double drift = 0;
+
   /// Seconds since it appeared, for twinkles.
   double time = 0;
 
@@ -61,8 +65,8 @@ class AxoPose {
 ///
 /// [growth] runs from 0, a newborn, to 1, grown up (the default). A baby is
 /// smaller, with a big head on a short, chubby body and stubby legs, and
-/// until it's half grown its eyes are the closed, smiling ^ ^ of the
-/// original drawings.
+/// while it's a hatchling ([AxoStage.hatchling]) its eyes are the closed,
+/// smiling ^ ^ of the original drawings.
 void paintAxo(
   Canvas canvas,
   Size size,
@@ -83,7 +87,7 @@ void paintAxo(
     final shrink = (1 - pose.rise / 160).clamp(0.55, 1.0);
     canvas.drawOval(
       Rect.fromCenter(
-        center: const Offset(172, 441),
+        center: Offset(172 + pose.drift, 441),
         width: 150 * shrink * pose.squashX * (1 - _babyShrink * baby),
         height: 20 * shrink,
       ),
@@ -170,6 +174,16 @@ const _babyShrink = 0.26;
 const _babyBodyWide = 0.16;
 const _babyBodyTall = 0.4;
 
+/// The middle of the head of an axolotl this grown, in [AxoGeometry]'s
+/// units: a young one is smaller, shrunk towards its feet, and its head
+/// sits lower on a shorter body.
+Offset axoHeadCentre(double growth) {
+  final baby = 1 - growth.clamp(0.0, 1.0);
+  final small = 1 - _babyShrink * baby;
+  final headDown = (AxoGeometry.feet.dy - AxoGeometry.neck.dy) * _babyBodyTall * baby;
+  return AxoGeometry.feet + (AxoGeometry.headCentre + Offset(0, headDown) - AxoGeometry.feet) * small;
+}
+
 void _figure(Canvas canvas, AxoGeometry g, _Skin skin, AxoOutfit outfit, AxoPose pose, double baby) {
   final morph = skin.morph;
   final body = skin.body;
@@ -177,7 +191,7 @@ void _figure(Canvas canvas, AxoGeometry g, _Skin skin, AxoOutfit outfit, AxoPose
 
   // The whole axolotl: off the ground, leaning, squashed, and smaller while
   // it's a baby.
-  canvas.translate(0, -pose.rise);
+  canvas.translate(pose.drift, -pose.rise);
   final small = 1 - _babyShrink * baby;
   _about(canvas, AxoGeometry.feet, rot: pose.lean, sx: pose.squashX * small, sy: pose.squashY * small);
 
@@ -293,7 +307,8 @@ void _figure(Canvas canvas, AxoGeometry g, _Skin skin, AxoOutfit outfit, AxoPose
   canvas.drawPath(g.cheekLeft, skin.cheek);
   canvas.drawPath(g.cheekRight, skin.cheek);
   _cheekFreckles(canvas, skin, outfit);
-  _eyes(canvas, g, body, pose, skin.eye, happy: baby > 0.5);
+  // Only a newborn's eyes are always happy arcs.
+  _eyes(canvas, g, body, pose, skin.eye, happy: 1 - baby < AxoStage.baby.growth - 1e-9);
 
   canvas.save();
   // A baby's mouth is a little one.

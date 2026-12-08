@@ -91,15 +91,23 @@ class PetScreen extends ConsumerWidget {
                         runSpacing: 10,
                         alignment: WrapAlignment.center,
                         children: [
-                          // The base colours, and an older colour if it's
-                          // the one in use, so it isn't lost.
-                          for (final morph in {...AxoMorph.starters, profile.morph})
-                            _MorphChoice(
-                              morph: morph,
-                              selected: profile.morph == morph,
-                              onTap: () => save(profile.copyWith(morph: morph)),
-                            ),
+                          // The colour chosen at sign-up and any bought
+                          // since; the rest are in the market.
+                          for (final morph in AxoMorph.values)
+                            if (morph == profile.baseMorph ||
+                                morph == profile.morph ||
+                                owns(profile, itemForMorph(morph)!))
+                              _MorphChoice(
+                                morph: morph,
+                                selected: profile.morph == morph,
+                                onTap: () => save(profile.copyWith(morph: morph)),
+                              ),
                         ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => context.push(Routes.marketTab(ShopTab.colours)),
+                        icon: Icon(Icons.palette_rounded, size: 18, color: wm.deep),
+                        label: Text('More colours in the market', style: wmText(15, wm.deep, bold: true)),
                       ),
                       const SizedBox(height: 20),
                       SizedBox(
@@ -145,6 +153,7 @@ class _NameRow extends StatelessWidget {
     return Semantics(
       button: true,
       label: '$label: $value. Change',
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: wm.foam,
@@ -196,6 +205,7 @@ class _MorphChoice extends StatelessWidget {
       button: true,
       selected: selected,
       label: '${morph.label} axolotl',
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,

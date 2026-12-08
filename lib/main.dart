@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app.dart';
+import 'core/app_config.dart';
 import 'core/providers.dart';
 import 'firebase_options.dart';
 
@@ -50,13 +51,8 @@ Stream<LicenseEntry> _fontLicences() async* {
   }
 }
 
-/// For local development without touching real accounts:
-///
-///   firebase emulators:start --only auth,firestore
-///   flutter run --dart-define=USE_FIREBASE_EMULATORS=true
-///
-/// Ignored in release builds.
-const _useEmulators = bool.fromEnvironment('USE_FIREBASE_EMULATORS') && !kReleaseMode;
+/// See [useFirebaseEmulators].
+const _useEmulators = useFirebaseEmulators;
 
 /// With the emulators, platforms that have no Firebase app yet (iOS until
 /// `flutterfire configure` runs) get stand-in settings, so the app can be tried

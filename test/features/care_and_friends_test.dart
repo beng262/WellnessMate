@@ -50,7 +50,7 @@ void main() {
         petName: 'Pip',
         morph: AxoMorph.chimera,
         outfit: AxoOutfit({AxoSlot.head: Accessory.crown}),
-        room: RoomSetup({RoomSlot.seat: Furniture.beanBag}),
+        room: RoomSetup([Placed(Furniture.beanBag, Offset(68, 250))]),
       );
       final card = FriendCard.of(profile, streak: 4, weekDays: 5);
       expect(card.name, 'Sam');

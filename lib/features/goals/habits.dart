@@ -47,12 +47,13 @@ final graduatedProvider = Provider<List<Goal>>((ref) {
 
 /// A number remembered on the device, such as the last gift celebrated.
 class _SavedInt extends Notifier<int> {
-  _SavedInt(this._key);
+  _SavedInt(this._key, [this._unset = 0]);
 
   final String _key;
+  final int _unset;
 
   @override
-  int build() => ref.watch(sharedPreferencesProvider).getInt(_key) ?? 0;
+  int build() => ref.watch(sharedPreferencesProvider).getInt(_key) ?? _unset;
 
   void set(int value) {
     state = value;
@@ -62,6 +63,10 @@ class _SavedInt extends Notifier<int> {
 
 /// The most days-shown-up gift already celebrated.
 final giftsSeenProvider = NotifierProvider<_SavedInt, int>(() => _SavedInt('gifts_seen'));
+
+/// The level ([AxoStage.level]) the axolotl had reached when growing up was
+/// last celebrated. 1, a hatchling, needs no celebrating.
+final stageSeenProvider = NotifierProvider<_SavedInt, int>(() => _SavedInt('stage_seen', 1));
 
 /// Goals already offered graduation, so each is offered once (the goal's
 /// menu still has it).
@@ -139,4 +144,16 @@ const goalModes = [
     'Put one load of laundry on',
     'Take the rubbish out',
   ]),
+  GoalMode(
+    'Big steps',
+    'The hard ones, for when you have it in you. 10 drops each.',
+    Icons.landscape_rounded,
+    Color(0xFFE0569B),
+    [
+      "Make a call you've been putting off",
+      "Reply to a message you've been avoiding",
+      'Book an appointment you need',
+      'Do one thing from your put-off list',
+    ],
+  ),
 ];

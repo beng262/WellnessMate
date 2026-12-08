@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../core/axo/axo_stage.dart';
+import '../../core/axo/living_axo.dart';
 import '../../core/router/app_router.dart';
 import '../../core/theme/wm_palette.dart';
 import '../../core/widgets/wm.dart';
@@ -40,6 +42,132 @@ Future<void> showGiftSheet(
       Navigator.of(sheet).pop();
       context.push(Routes.marketTab(gift.tab));
     },
+  );
+}
+
+/// The axolotl has grown into [stage]: a picture of it at its new size.
+/// Any [gifts] that came the same day are mentioned here, so there's one
+/// sheet, not two.
+Future<void> showGrowthSheet(
+  BuildContext context,
+  AxoStage stage, {
+  required int shownUp,
+  required UserProfile profile,
+  List<ShopItem> gifts = const [],
+}) {
+  final pet = profile.petName;
+  final gift = switch (gifts.length) {
+    0 => '',
+    1 => ' A gift came too: the ${gifts.single.name} is yours, waiting in the market.',
+    final n => ' $n gifts came too, waiting in the market.',
+  };
+  return _sheet(
+    context,
+    picture: Container(
+      width: 136,
+      height: 136,
+      alignment: Alignment.bottomCenter,
+      padding: const EdgeInsets.only(bottom: 16),
+      decoration: BoxDecoration(color: context.wm.foam, shape: BoxShape.circle),
+      child: AxoAvatar(morph: profile.morph, outfit: profile.outfit, height: 104, growth: stage.growth),
+    ),
+    title: '$pet grew!',
+    body:
+        '$pet is ${stage.aLabel} now. ${stage.about} You\'ve shown up on $shownUp days, '
+        'and $pet grew a little on every one.$gift',
+    primary: 'See how $pet grows',
+    secondary: 'Lovely!',
+    onPrimary: (sheet) {
+      Navigator.of(sheet).pop();
+      showGrowingUpSheet(context, shownUp: shownUp, profile: profile);
+    },
+  );
+}
+
+/// Every stage of growing up: the ones reached in colour, the rest faint,
+/// with the days of showing up each one takes.
+Future<void> showGrowingUpSheet(BuildContext context, {required int shownUp, required UserProfile profile}) {
+  final wm = context.wm;
+  final pet = profile.petName;
+  final now = AxoStage.of(shownUp);
+  final next = now.next;
+  final left = next == null ? 0 : next.from - shownUp;
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.white,
+    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    builder: (sheet) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(24, 24, 24, 16),
+          children: [
+            Semantics(header: true, child: Text('Growing up', style: wmText(20, wm.deep, bold: true))),
+            const SizedBox(height: 6),
+            Text(
+              '$pet grows a little every day you show up, and you\'ve shown up on $shownUp. '
+              'Days are never lost, so $pet never shrinks, and there\'s no rush. '
+              '${next == null ? '$pet is all grown up now.' : '${next.label} comes in $left more ${left == 1 ? 'day' : 'days'}.'}',
+              style: wmText(14, wm.text),
+            ),
+            const SizedBox(height: 10),
+            for (final s in AxoStage.values)
+              MergeSemantics(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 60,
+                        height: 60,
+                        alignment: Alignment.bottomCenter,
+                        padding: const EdgeInsets.only(bottom: 5),
+                        decoration: BoxDecoration(
+                          color: s == now ? wm.foam : Colors.transparent,
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                        child: Opacity(
+                          opacity: s.index <= now.index ? 1 : 0.3,
+                          child: AxoAvatar(morph: profile.morph, outfit: profile.outfit, height: 50, growth: s.growth),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${s.level}. ${s.label}',
+                              style: wmText(15, s.index <= now.index ? wm.ink : wm.mist, bold: true),
+                            ),
+                            Text(s.about, style: wmText(13, s.index <= now.index ? wm.text : wm.pale)),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      if (s == now)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(color: wm.deep, borderRadius: BorderRadius.circular(12)),
+                          child: Text('Now', style: wmText(13, Colors.white, bold: true)),
+                        )
+                      else if (s.index < now.index)
+                        Semantics(
+                          label: 'Reached',
+                          child: const Icon(Icons.check_circle_rounded, color: Color(0xFF2FBF98)),
+                        )
+                      else
+                        Text('${s.from} days', style: wmText(14, wm.pale)),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    ),
   );
 }
 

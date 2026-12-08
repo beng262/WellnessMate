@@ -36,6 +36,11 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // The AdMob app id for a release: `admobAppId` in key.properties.
+        // Without it this is Google's sample id, which only shows test ads
+        // (and the app shows no videos at all: see AppConfig.videosOn).
+        manifestPlaceholders["admobAppId"] =
+            keystoreProperties.getProperty("admobAppId") ?: "ca-app-pub-3940256099942544~3347511713"
     }
 
     signingConfigs {

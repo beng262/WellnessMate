@@ -32,6 +32,11 @@ class LivingAxo extends StatefulWidget {
     this.floating = false,
     this.idle = true,
     this.shadow,
+    this.growth = 1,
+    this.onPet,
+    this.swimming = false,
+    this.swimDirection = 1,
+    this.swimAmount = 1,
   });
 
   final AxoMorph morph;
@@ -58,6 +63,22 @@ class LivingAxo extends StatefulWidget {
   /// A soft shadow under its feet, in this colour.
   final Color? shadow;
 
+  /// How grown up it is, from 0, a newborn, to 1, grown (see [paintAxo]).
+  final double growth;
+
+  /// Called every so often while it's being stroked.
+  final VoidCallback? onPet;
+
+  /// Swimming along, on its way somewhere: leaning into the water towards
+  /// [swimDirection] (1 is right, -1 left) and paddling.
+  final bool swimming;
+  final double swimDirection;
+
+  /// How far into its stroke it is, from 0, standing, to 1, swimming flat
+  /// out: eased in and out so it joins up with the one standing or resting
+  /// at either end of the way.
+  final double swimAmount;
+
   static const aspectRatio = AxoGeometry.width / AxoGeometry.height;
 
   /// How far the middle of the head is from the left of an axolotl drawn
@@ -69,7 +90,7 @@ class LivingAxo extends StatefulWidget {
   State<LivingAxo> createState() => LivingAxoState();
 }
 
-enum _Act { wave, wiggle, stretch, lookAround, hop, celebrate, giggle, nod, yawn, eat, bathe, play }
+enum _Act { wave, wiggle, stretch, lookAround, hop, celebrate, giggle, nod, yawn, eat, bathe, play, swim }
 
 class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixin {
   late final Ticker _ticker = createTicker(_tick);
@@ -80,6 +101,9 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
 
   double _t = 0;
   double _lastT = 0;
+
+  /// The time the ticker last started at.
+  double _resumeAt = 0;
 
   // Blinking.
   double _nextBlink = 1.2;
@@ -122,6 +146,10 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
       if (_ticker.isActive) _ticker.stop();
       _frame.reset();
     } else if (!_ticker.isActive) {
+      // A ticker counts from nothing each time it starts; the axolotl's
+      // own clock carries on, or it would wait for the old times to come
+      // round again before it blinked or moved.
+      _resumeAt = _t;
       _ticker.start();
     }
   }
@@ -153,6 +181,26 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
     }
   }
 
+  /// A little swim: it pushes off the floor, paddles a lazy loop through
+  /// the water and settles back where it was.
+  void swim() {
+    if (_still) return;
+    _start(_Act.swim, 4.6);
+  }
+
+  /// A happy hop in a shower of hearts: love, for a goal past the ones that
+  /// earn drops.
+  void love() {
+    if (_still) return _smileForAMoment(1.4);
+    _start(_Act.celebrate, 1.5);
+    _smileUntil = _t + 1.8;
+    _gazeTarget = Offset.zero;
+    _tiltTarget = 0;
+    for (var i = 0; i < 10; i++) {
+      _frame.particles.add(_Particle.heart(_t + i * 0.09, 172 + (_rng.nextDouble() - 0.5) * 190, 100, _rng));
+    }
+  }
+
   /// A squish and a smile, looking towards [at] (a point on the widget).
   void boop([Offset? at]) {
     if (_still) return _smileForAMoment(1);
@@ -178,6 +226,34 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
         _frame.particles.add(_Particle.heart(_t + 0.1 + i * 0.12, 172 + (_rng.nextDouble() - 0.5) * 120, 96, _rng));
       }
     }
+  }
+
+  // Stroking.
+  Offset? _lastStroke;
+  double _stroked = 0;
+
+  /// Stroked with a finger at [at] (a point on the widget): it leans into
+  /// it with its eyes shut happily, and a heart floats up every so often.
+  void pet(Offset at) {
+    if (_still) return _smileForAMoment(1);
+    final last = _lastStroke;
+    _lastStroke = at;
+    if (last == null) return;
+    _stroked += (at - last).distance;
+    _smileUntil = math.max(_smileUntil, _t + 0.8);
+    final s = widget.height / AxoGeometry.height;
+    _tiltTarget = ((at.dx / s + AxoGeometry.left - 171.6) / 500).clamp(-0.12, 0.12);
+    _nextTilt = _t + 2;
+    if (_stroked > 40) {
+      _stroked = 0;
+      _frame.particles.add(_Particle.heart(_t, at.dx / s + AxoGeometry.left, at.dy / s + AxoGeometry.top - 30, _rng));
+      widget.onPet?.call();
+    }
+  }
+
+  void _petDone() {
+    _lastStroke = null;
+    _stroked = 0;
   }
 
   /// Moves the mouth for about [seconds], as if speaking.
@@ -257,7 +333,7 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
   // ---- The frame loop ----
 
   void _tick(Duration elapsed) {
-    final t = elapsed.inMicroseconds / 1e6;
+    final t = _resumeAt + elapsed.inMicroseconds / 1e6;
     final dt = (t - _lastT).clamp(0.0, 0.1);
     _lastT = t;
     _t = t;
@@ -289,13 +365,19 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
       _tiltTarget = _rng.nextDouble() < 0.5 ? 0 : (_rng.nextDouble() - 0.5) * 0.15;
       _nextTilt = t + 3 + _rng.nextDouble() * 5;
     }
+    if (_act == _Act.swim) {
+      _gazeTarget = Offset(6 * math.cos(2 * math.pi * u), -2);
+    } else if (widget.swimming) {
+      _gazeTarget = Offset(7 * widget.swimDirection, -1);
+    }
     if (_act == _Act.lookAround) {
       _gazeTarget = Offset(u < 0.45 ? -7 : (u < 0.85 ? 7 : 0), -1);
       _tiltTarget = u < 0.45 ? -0.07 : (u < 0.85 ? 0.07 : 0);
     }
 
     final happy = t < _smileUntil || _act == _Act.wiggle || _act == _Act.giggle;
-    final fast = happy || _act == _Act.celebrate || _act == _Act.play || _act == _Act.bathe;
+    final swimming = widget.swimming || _act == _Act.swim;
+    final fast = happy || swimming || _act == _Act.celebrate || _act == _Act.play || _act == _Act.bathe;
 
     // Gills ripple; quicker and wider when happy.
     final gillTarget = (fast ? 0.2 : (widget.excited ? 0.09 : 0.065)) * (sleepy ? 0.6 : 1);
@@ -316,7 +398,8 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
       if (_rng.nextDouble() < 0.4) {
         _frame.particles.add(_Particle.bubble(t + 0.35, 204, 206, _rng));
       }
-      _nextBubble = t + 3.5 + _rng.nextDouble() * 5;
+      // A trail of them while swimming.
+      _nextBubble = t + (swimming ? 0.5 + _rng.nextDouble() * 0.6 : 3.5 + _rng.nextDouble() * 5);
     }
     if (widget.outfit.wears(Accessory.headphones) && t >= _nextNote && !sleepy) {
       _frame.particles.add(_Particle.note(t, _rng.nextBool() ? 70 : 270, 120, _rng));
@@ -335,6 +418,8 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
     if (widget.sleepy) return _rng.nextBool() ? (_Act.nod, 3.2) : (_Act.yawn, 2.4);
     final r = _rng.nextDouble();
     if (widget.excited && r < 0.3) return (_Act.hop, 0.7);
+    // Now and then, a little swim.
+    if (!widget.floating && _rng.nextDouble() < 0.14) return (_Act.swim, 4.6);
     if (r < 0.32) return (_Act.lookAround, 2.6);
     if (r < 0.52) return (_Act.wave, 1.9);
     if (r < 0.72) return (_Act.wiggle, 1.5);
@@ -359,6 +444,7 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
     p.squashX = 1;
     p.squashY = 1;
     p.lean = 0;
+    p.drift = 0;
     p.rise = widget.floating ? (0.02 * h) * (1 + math.sin(2 * math.pi * t / 4.2)) : 0;
     p.mouthX = 1;
     p.mouthY = sleepy ? 0.55 : 1;
@@ -435,9 +521,26 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
         p.armRight += 0.8 * env;
         p.happyEyes = true;
         p.mouthY = 1.2;
+      case _Act.swim:
+        // Up off the floor and round a lazy loop, leaning the way it's
+        // going, then back down to land where it started.
+        final lift = math.sin(math.pi * u);
+        p.rise += 0.3 * h * lift + 0.015 * h * lift * math.sin(t * 3);
+        p.drift = 0.12 * AxoGeometry.width * math.sin(2 * math.pi * u) * env;
+        p.lean += 0.16 * math.cos(2 * math.pi * u) * env;
+        _paddle(p, t, env);
+        p.mouthY = 0.85;
       case _Act.lookAround:
       case null:
         break;
+    }
+
+    if (widget.swimming) {
+      final a = widget.swimAmount.clamp(0.0, 1.0);
+      p.rise += 0.02 * h * math.sin(t * 3.2) * a;
+      p.lean += 0.2 * widget.swimDirection * a;
+      _paddle(p, t, a);
+      if (a > 0.5) p.mouthY = 0.85;
     }
 
     // A tap squishes it down and lets it spring back.
@@ -457,6 +560,12 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
     }
 
     p.lids = p.happyEyes ? 0 : math.max(lids, blink);
+  }
+
+  /// Arms paddling in turn, as it swims.
+  void _paddle(AxoPose p, double t, double amount) {
+    p.armLeft += amount * (0.45 + 0.4 * math.sin(t * 8));
+    p.armRight += amount * (0.45 + 0.4 * math.sin(t * 8 + math.pi));
   }
 
   /// Crouch, jump, land with a squash.
@@ -491,15 +600,20 @@ class LivingAxoState extends State<LivingAxo> with SingleTickerProviderStateMixi
     return Semantics(
       label: widget.semanticLabel,
       button: widget.onTap != null,
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTapDown: (d) => boop(d.localPosition),
         onTap: widget.onTap,
+        onPanStart: (d) => _lastStroke = d.localPosition,
+        onPanUpdate: (d) => pet(d.localPosition),
+        onPanEnd: (_) => _petDone(),
+        onPanCancel: _petDone,
         child: RepaintBoundary(
           child: CustomPaint(
             size: Size(w, h),
-            painter: _LivingAxoPainter(_frame, widget.morph, widget.outfit, widget.shadow),
+            painter: _LivingAxoPainter(_frame, widget.morph, widget.outfit, widget.shadow, widget.growth),
           ),
         ),
       ),
@@ -522,16 +636,17 @@ class _Frame extends ChangeNotifier {
 }
 
 class _LivingAxoPainter extends CustomPainter {
-  _LivingAxoPainter(this.frame, this.morph, this.outfit, this.shadow) : super(repaint: frame);
+  _LivingAxoPainter(this.frame, this.morph, this.outfit, this.shadow, this.growth) : super(repaint: frame);
 
   final _Frame frame;
   final AxoMorph morph;
   final AxoOutfit outfit;
   final Color? shadow;
+  final double growth;
 
   @override
   void paint(Canvas canvas, Size size) {
-    paintAxo(canvas, size, morph, outfit, frame.pose, shadow: shadow);
+    paintAxo(canvas, size, morph, outfit, frame.pose, shadow: shadow, growth: growth);
     if (frame.particles.isEmpty) return;
     final s = size.height / AxoGeometry.height;
     canvas.save();
@@ -545,7 +660,7 @@ class _LivingAxoPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LivingAxoPainter old) =>
-      old.morph != morph || old.outfit != outfit || old.shadow != shadow || old.frame != frame;
+      old.morph != morph || old.outfit != outfit || old.shadow != shadow || old.frame != frame || old.growth != growth;
 }
 
 /// The axolotl standing still, for small pictures and pickers.
@@ -557,12 +672,16 @@ class AxoAvatar extends StatelessWidget {
     this.height = 120,
     this.semanticLabel,
     this.headCentred = false,
+    this.growth = 1,
   });
 
   final AxoMorph morph;
   final AxoOutfit outfit;
   final double height;
   final String? semanticLabel;
+
+  /// How grown up it is, from 0, a newborn, to 1, grown (see [paintAxo]).
+  final double growth;
 
   /// Puts the middle of the head in the middle of the box, for round
   /// frames. The body then runs off the bottom, so clip the frame.
@@ -576,7 +695,7 @@ class AxoAvatar extends StatelessWidget {
       excludeSemantics: true,
       child: CustomPaint(
         size: Size(height * LivingAxo.aspectRatio, height),
-        painter: _StillAxoPainter(morph, outfit, headCentred: headCentred),
+        painter: _StillAxoPainter(morph, outfit, headCentred: headCentred, growth: growth),
       ),
     );
   }
@@ -633,11 +752,12 @@ class AxoPortrait extends StatelessWidget {
 }
 
 class _StillAxoPainter extends CustomPainter {
-  _StillAxoPainter(this.morph, this.outfit, {this.headCentred = false});
+  _StillAxoPainter(this.morph, this.outfit, {this.headCentred = false, this.growth = 1});
 
   final AxoMorph morph;
   final AxoOutfit outfit;
   final bool headCentred;
+  final double growth;
 
   static const _middle = Offset(
     AxoGeometry.left + AxoGeometry.width / 2,
@@ -651,13 +771,13 @@ class _StillAxoPainter extends CustomPainter {
       final shift = (_middle - AxoGeometry.headCentre) * (size.height / AxoGeometry.height);
       canvas.translate(shift.dx, shift.dy);
     }
-    paintAxo(canvas, size, morph, outfit, AxoPose.rest);
+    paintAxo(canvas, size, morph, outfit, AxoPose.rest, growth: growth);
     canvas.restore();
   }
 
   @override
   bool shouldRepaint(_StillAxoPainter old) =>
-      old.morph != morph || old.outfit != outfit || old.headCentred != headCentred;
+      old.morph != morph || old.outfit != outfit || old.headCentred != headCentred || old.growth != growth;
 }
 
 enum _Kind { heart, bubble, sparkle, note, zed, food }

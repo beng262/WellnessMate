@@ -11,6 +11,7 @@ import 'package:wellnessmate/core/axo/axo_morph.dart';
 import 'package:wellnessmate/features/auth/auth_repository.dart';
 import 'package:wellnessmate/features/profile/profile_repository.dart';
 import 'package:wellnessmate/features/profile/user_profile.dart';
+import 'package:wellnessmate/features/shop/drops.dart';
 
 class _FakeUser implements User {
   _FakeUser(this.uid);
@@ -81,6 +82,7 @@ void main() {
           firestoreProvider.overrideWithValue(db),
           authRepositoryProvider.overrideWithValue(auth),
           clockProvider.overrideWithValue(() => DateTime(2026, 11, 29, 9)),
+          dropStoreProvider.overrideWithValue(_NoStore()),
         ],
         child: const WellnessMateApp(),
       ),
@@ -97,4 +99,24 @@ void main() {
     await settle(tester);
     expect(find.text('Good morning, Bengi!'), findsOneWidget);
   });
+}
+
+class _NoStore implements DropStore {
+  @override
+  bool get isTest => false;
+
+  @override
+  Future<List<DropPack>> packs() async => const [];
+
+  @override
+  Future<bool> buy(DropPack pack) async => false;
+
+  @override
+  void listen(String uid, DropsRepository repo) {}
+
+  @override
+  void stop() {}
+
+  @override
+  Stream<PackNews> get news => const Stream.empty();
 }

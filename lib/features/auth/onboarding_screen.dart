@@ -589,6 +589,7 @@ class _GenderOption extends StatelessWidget {
       button: true,
       selected: selected,
       label: label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
@@ -746,6 +747,7 @@ class _AxoChoiceState extends State<_AxoChoice> {
       button: true,
       selected: widget.selected,
       label: '${widget.morph.label} axolotl',
+      onTap: widget.onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

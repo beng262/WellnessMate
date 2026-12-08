@@ -236,6 +236,7 @@ class _Link extends StatelessWidget {
     return Semantics(
       button: true,
       label: '$title. $detail',
+      onTap: onTap,
       excludeSemantics: true,
       child: InkWell(
         onTap: onTap,

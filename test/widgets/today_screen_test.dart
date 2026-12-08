@@ -8,10 +8,13 @@ import 'package:wellnessmate/core/theme/app_theme.dart';
 import 'package:wellnessmate/core/theme/wm_palette.dart';
 import 'package:wellnessmate/core/axo/axo_morph.dart';
 import 'package:wellnessmate/features/auth/auth_repository.dart';
+import 'package:wellnessmate/features/goals/goal.dart';
 import 'package:wellnessmate/features/goals/goal_repository.dart';
 import 'package:wellnessmate/features/goals/today_screen.dart';
 import 'package:wellnessmate/features/profile/profile_repository.dart';
 import 'package:wellnessmate/features/profile/user_profile.dart';
+import 'package:wellnessmate/features/room/furniture.dart';
+import 'package:wellnessmate/features/room/room_view.dart';
 import 'package:wellnessmate/features/shop/catalog.dart';
 
 void main() {
@@ -61,8 +64,42 @@ void main() {
     // it), so check what a screen reader hears.
     expect(find.bySemanticsLabel('0 of ${starterGoals.length} goals done today'), findsOneWidget);
     expect(find.text('${starterGoals.length} goals left'), findsOneWidget);
-    expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi.'), findsOneWidget);
-    expect(find.bySemanticsLabel('$welcomeDrops drops. Open the market'), findsOneWidget);
+    expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi, or stroke to pet.'), findsOneWidget);
+    expect(find.bySemanticsLabel('${dropsText(welcomeDrops)} drops. Open the market'), findsOneWidget);
+  });
+
+  testWidgets('tapping a chair sends the axolotl for a nap, and a tap wakes it', (tester) async {
+    await pumpToday(tester);
+    final layout = RoomLayout(const Size(402, 874), 0);
+    await tester.tapAt(layout.at(68, 236));
+    await steps(tester);
+    expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi, or stroke to pet.'), findsNothing);
+    expect(find.text('Pip curls up for a little nap.'), findsOneWidget);
+    await tester.tapAt(layout.at(200, 200));
+    await steps(tester);
+    // Still swimming back out of the chair.
+    expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi, or stroke to pet.'), findsNothing);
+    await steps(tester, 14);
+    expect(find.bySemanticsLabel('Pip, your axolotl. Tap to say hi, or stroke to pet.'), findsOneWidget);
+  });
+
+  testWidgets('holding a piece picks it up; it moves, and Done saves the room', (tester) async {
+    await pumpToday(tester);
+    final layout = RoomLayout(const Size(402, 874), 0);
+    final gesture = await tester.startGesture(layout.at(112, 288));
+    await tester.pump(const Duration(milliseconds: 700));
+    await gesture.moveBy(Offset(60 * layout.scale, 0));
+    await tester.pump();
+    await gesture.up();
+    await steps(tester);
+    expect(find.text('Done'), findsOneWidget);
+    expect(find.text('Pebble'), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await steps(tester);
+    final room = UserProfile.fromMap((await db.collection('users').doc(uid).get()).data()!).room;
+    final rock = room.pieces.firstWhere((p) => p.furniture == Furniture.rock);
+    expect(rock.at.dx, greaterThan(150));
+    expect(find.text('Done'), findsNothing);
   });
 
   testWidgets('ticking a goal marks it done for today and the axolotl cheers', (tester) async {
@@ -76,7 +113,7 @@ void main() {
     expect(find.bySemanticsLabel('1 of ${starterGoals.length} goals done today'), findsOneWidget);
     expect(find.text('Nice start. I saw that!'), findsOneWidget);
     expect(find.text('${starterGoals.length - 1} goals left'), findsOneWidget);
-    expect(find.bySemanticsLabel('${welcomeDrops + dropsPerGoal} drops. Open the market'), findsOneWidget);
+    expect(find.bySemanticsLabel('${dropsText(welcomeDrops + dropsPerGoal)} drops. Open the market'), findsOneWidget);
   });
 
   testWidgets('the morning check-in saves how you feel and the axolotl answers', (tester) async {

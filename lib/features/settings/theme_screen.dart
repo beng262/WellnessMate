@@ -221,6 +221,7 @@ class _ThemeSwatch extends StatelessWidget {
       button: true,
       selected: selected,
       label: '${theme.label} theme',
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,

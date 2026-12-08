@@ -87,7 +87,7 @@ describe('profile', () => {
       ),
     );
     await assertFails(setDoc(mine, { owned: 'wear:bow' }, { merge: true }));
-    await assertFails(setDoc(mine, { owned: Array.from({ length: 101 }, (_, i) => `wear:${i}`) }, { merge: true }));
+    await assertFails(setDoc(mine, { owned: Array.from({ length: 401 }, (_, i) => `wear:${i}`) }, { merge: true }));
     await assertFails(setDoc(mine, { outfit: 'bow' }, { merge: true }));
     // Painted parts and markings save; an outsized paint map doesn't.
     await assertSucceeds(
@@ -101,6 +101,40 @@ describe('profile', () => {
     await assertFails(setDoc(mine, { outfit: { paint: tooMuchPaint } }, { merge: true }));
     await assertFails(setDoc(mine, { outfit: { paint: 'pink' } }, { merge: true }));
     await assertFails(setDoc(mine, { room: { a: 1, b: 2, c: 3, d: 4, e: 5, f: 6, g: 7, h: 8, i: 9 } }, { merge: true }));
+  });
+});
+
+describe('drops', () => {
+  const today = () => Math.floor(Date.now() / 86400000);
+  const grant = (uid, id) => doc(db(uid), 'users', me, 'drops', id);
+  const video = { amount: 25, source: 'ad', at: serverTimestamp() };
+  const pack = { amount: 1000, source: 'pack', product: 'drops_small', at: serverTimestamp() };
+
+  test('three videos a day, each written once', async () => {
+    for (const n of [1, 2, 3]) await assertSucceeds(setDoc(grant(me, `ad-${today()}-${n}`), video));
+    await assertFails(setDoc(grant(me, `ad-${today()}-4`), video));
+    await assertFails(setDoc(grant(me, `ad-${today()}-1`), video));
+    await assertFails(setDoc(grant(me, `ad-${today() - 1}-1`), video));
+    await assertSucceeds(getDocs(collection(db(me), 'users', me, 'drops')));
+  });
+
+  test('a video is worth 25 drops, stamped by the server', async () => {
+    await assertFails(setDoc(grant(me, `ad-${today()}-1`), { ...video, amount: 2500 }));
+    await assertFails(setDoc(grant(me, `ad-${today()}-1`), { ...video, at: Timestamp.now() }));
+    await assertFails(setDoc(grant(me, `ad-${today()}-1`), { ...video, extra: true }));
+  });
+
+  test('packs match their product', async () => {
+    await assertSucceeds(setDoc(grant(me, 'pack-GPA.1234-5678'), pack));
+    await assertSucceeds(setDoc(grant(me, 'pack-2000000123'), { ...pack, product: 'drops_large', amount: 8000 }));
+    await assertFails(setDoc(grant(me, 'pack-3'), { ...pack, amount: 8000 }));
+    await assertFails(setDoc(grant(me, 'pack-4'), { ...pack, product: 'drops_huge' }));
+    await assertFails(setDoc(grant(me, 'gift-5'), pack));
+  });
+
+  test("nobody else can read or give me drops", async () => {
+    await assertFails(setDoc(grant(other, `ad-${today()}-1`), video));
+    await assertFails(getDocs(collection(db(other), 'users', me, 'drops')));
   });
 });
 
@@ -140,6 +174,12 @@ describe('days', () => {
     const write = (done) => setDoc(dayRef(me), { day: '2026-11-29', done, updatedAt: serverTimestamp() }, { merge: true });
     await assertSucceeds(write({ g1: 'Walk' }));
     await assertSucceeds(write({ g1: deleteField() }));
+    // What a goal earned is kept beside it: love (0) or 5 to 10 drops.
+    const earn = (drops) => setDoc(dayRef(me), { day: '2026-11-29', done: { g2: 'Call' }, drops }, { merge: true });
+    await assertSucceeds(earn({ g2: 10 }));
+    await assertSucceeds(earn({ g3: 0 }));
+    await assertFails(earn({ g2: 50 }));
+    await assertFails(earn({ g2: 'lots' }));
     // Unmarking on a day with no record yet still works.
     await assertSucceeds(setDoc(dayRef(me, '2026-11-30'), { day: '2026-11-30', done: { g1: deleteField() } }, { merge: true }));
   });
@@ -148,6 +188,15 @@ describe('days', () => {
     await assertFails(setDoc(dayRef(me), { day: '2026-11-28', done: {} }));
     await assertFails(setDoc(dayRef(me, 'today'), { day: 'today', done: {} }));
     await assertFails(setDoc(dayRef(me, '2026-11-29', other), { day: '2026-11-29', done: {} }));
+  });
+
+  test("a day can't be filled in ahead of time", async () => {
+    const key = (date) => date.toISOString().slice(0, 10);
+    const tomorrow = key(new Date(Date.now() + 86400000));
+    const nextMonth = key(new Date(Date.now() + 30 * 86400000));
+    await assertSucceeds(setDoc(dayRef(me, tomorrow), { day: tomorrow, done: { g1: 'Walk' } }));
+    await assertFails(setDoc(dayRef(me, nextMonth), { day: nextMonth, done: { g1: 'Walk' } }));
+    await assertFails(setDoc(dayRef(me, '2026-13-45'), { day: '2026-13-45', done: {} }));
   });
 });
 
@@ -193,9 +242,10 @@ describe('wellbeing', () => {
 
 describe('friends', () => {
   const card = { name: 'Alice', petName: 'Pip', morph: 'mist', outfit: {}, room: {}, streak: 2, weekDays: 3 };
+  const request = { name: 'Alice', petName: 'Pip', morph: 'mist', createdAt: serverTimestamp() };
 
   async function befriend() {
-    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { name: 'Alice', petName: 'Pip', morph: 'mist' }));
+    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), request));
     const theirs = db(other);
     const batch = writeBatch(theirs);
     batch.set(doc(theirs, 'users', other, 'friends', me), { since: serverTimestamp() });
@@ -222,9 +272,12 @@ describe('friends', () => {
   });
 
   test('requests come from who they say, and only the person asked can accept', async () => {
-    await assertFails(setDoc(doc(db(me), 'users', other, 'friendRequests', 'carol'), { name: 'C', petName: 'P', morph: 'mist' }));
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friendRequests', 'carol'), request));
     await assertFails(setDoc(doc(db(me), 'users', other, 'friends', me), { since: serverTimestamp() }));
-    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { name: 'Alice', petName: 'Pip', morph: 'mist' }));
+    // Stamped by the server, and nothing extra tucked in.
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { name: 'Alice', petName: 'Pip', morph: 'mist' }));
+    await assertFails(setDoc(doc(db(me), 'users', other, 'friendRequests', me), { ...request, extra: 'x'.repeat(5000) }));
+    await assertSucceeds(setDoc(doc(db(me), 'users', other, 'friendRequests', me), request));
     // Asking doesn't let you add yourself to their list.
     await assertFails(setDoc(doc(db(me), 'users', other, 'friends', me), { since: serverTimestamp() }));
     await assertFails(getDoc(doc(db(me), 'users', other, 'friendRequests', me)));
@@ -237,6 +290,50 @@ describe('friends', () => {
     await assertSucceeds(addDoc(collection(db(me), 'users', other, 'cheers'), cheer));
     await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, fromUid: other }));
     await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, kind: 'spam' }));
+    // The new prompts, a visit, and a note of up to 140 characters.
+    for (const kind of ['hi', 'glad', 'missedYou', 'loveYou', 'wishYouWereHere', 'visit']) {
+      await assertSucceeds(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, kind }));
+    }
+    await assertSucceeds(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, note: 'x'.repeat(140) }));
+    await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, note: 'x'.repeat(141) }));
+    await assertFails(addDoc(collection(db(me), 'users', other, 'cheers'), { ...cheer, extra: 1 }));
+  });
+
+  test('a card keeps to its shape', async () => {
+    const mine = (data) => setDoc(doc(db(me), 'publicProfiles', me), data);
+    await assertSucceeds(mine({ ...card, growth: 0.4, updatedAt: serverTimestamp() }));
+    await assertFails(mine({ ...card, growth: 'big' }));
+    await assertFails(mine({ ...card, growth: 2 }));
+    await assertFails(mine({ ...card, weekDays: 9 }));
+    await assertFails(mine({ ...card, email: 'alice@example.com' }));
+  });
+
+  test('blocking stops someone asking again, and the list is mine alone', async () => {
+    const block = doc(db(me), 'users', me, 'blocked', other);
+    const ask = () => setDoc(doc(db(other), 'users', me, 'friendRequests', other), request);
+    await assertSucceeds(ask());
+    await assertSucceeds(setDoc(block, { name: 'Bob', at: serverTimestamp() }));
+    await assertSucceeds(deleteDoc(doc(db(me), 'users', me, 'friendRequests', other)));
+    await assertFails(ask());
+    await assertFails(getDoc(doc(db(other), 'users', me, 'blocked', other)));
+    await assertFails(deleteDoc(doc(db(other), 'users', me, 'blocked', other)));
+    await assertFails(setDoc(doc(db(other), 'users', me, 'blocked', 'carol'), { name: 'C', at: serverTimestamp() }));
+    await assertFails(setDoc(block, { name: 'x'.repeat(41), at: serverTimestamp() }));
+    // Unblocking lets them ask again.
+    await assertSucceeds(deleteDoc(block));
+    await assertSucceeds(ask());
+  });
+
+  test('a report is written once, as yourself, and read by nobody', async () => {
+    const report = { from: me, about: other, reason: 'unkind', text: 'a note', createdAt: serverTimestamp() };
+    const send = (uid, data) => addDoc(collection(db(uid), 'reports'), data);
+    await assertSucceeds(send(me, report));
+    await assertFails(send(me, { ...report, from: other }));
+    await assertFails(send(me, { ...report, reason: 'because' }));
+    await assertFails(send(me, { ...report, text: 'x'.repeat(301) }));
+    await assertFails(send(me, { ...report, extra: 1 }));
+    await assertFails(send(null, report));
+    await assertFails(getDocs(collection(db(me), 'reports')));
   });
 
   test('either friend can end it', async () => {

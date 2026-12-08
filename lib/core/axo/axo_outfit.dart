@@ -93,7 +93,15 @@ enum AxoPaint {
   pink('Hot pink', Color(0xFFFF6BB7)),
   magenta('Magenta', Color(0xFFFF0C88)),
   cocoa('Cocoa', Color(0xFF8D6E63)),
-  cream('Cream', Color(0xFFFFF6E5));
+  cream('Cream', Color(0xFFFFF6E5)),
+  navy('Navy', Color(0xFF2A3878)),
+  teal('Teal', Color(0xFF26A39A)),
+  mint('Mint', Color(0xFF8ED7B7)),
+  lemon('Lemon', Color(0xFFFFF08A)),
+  peach('Peach', Color(0xFFFFC2A6)),
+  cherry('Cherry', Color(0xFFE0393E)),
+  berry('Berry', Color(0xFFC2185B)),
+  snow('Snow', Color(0xFFFFFFFF));
 
   const AxoPaint(this.label, this.color);
 

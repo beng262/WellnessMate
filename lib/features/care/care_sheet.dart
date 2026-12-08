@@ -148,6 +148,7 @@ class _NeedTile extends StatelessWidget {
     return Semantics(
       button: true,
       label: '${need.label}, ${(level * 100).round()} percent. ${need.verb}',
+      onTap: onTap,
       excludeSemantics: true,
       child: Material(
         color: need.color.withValues(alpha: 0.1),
@@ -278,6 +279,7 @@ class _MoodChoice extends StatelessWidget {
       button: true,
       selected: selected,
       label: mood.label,
+      onTap: onTap,
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,

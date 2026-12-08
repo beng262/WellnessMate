@@ -1,8 +1,14 @@
 rules_version = '2';
 
 // Each person can read and write only their own documents under users/{uid}.
-// Everything else is closed, including the old shared `daily_tasks` and
-// `example_tasks` collections the first version of the app used.
+// Friends are the one exception: they can read your card (publicProfiles)
+// and leave hellos and notes in your account. Everything else is closed,
+// including the old shared `daily_tasks` and `example_tasks` collections
+// the first version of the app used.
+//
+// Drops (the play money) are counted on the device from these records. The
+// rules keep each record in shape, but they don't stop someone giving
+// themselves drops: that needs purchases checked on a server.
 //
 // Deploy with: firebase deploy --only firestore:rules
 service cloud.firestore {
@@ -32,11 +38,12 @@ service cloud.firestore {
       return data.get('name', '') is string && data.get('name', '').size() <= 60
           && optionalString(data, 'petName', 40)
           && optionalString(data, 'axoMorph', 20)
+          && optionalString(data, 'baseMorph', 20)
           && optionalString(data, 'friendCode', 8)
           && optionalString(data, 'gender', 20)
           && (!('birthday' in data) || data.birthday == null || data.birthday is timestamp)
           // Shop purchases, what the axolotl wears and what's in its room.
-          && (!('owned' in data) || (data.owned is list && data.owned.size() <= 100))
+          && (!('owned' in data) || (data.owned is list && data.owned.size() <= 400))
           && (!('outfit' in data) || validOutfit(data.outfit))
           && (!('room' in data) || (data.room is map && data.room.size() <= 8))
           && (!('care' in data) || (data.care is map && data.care.size() <= 6));
@@ -50,13 +57,43 @@ service cloud.firestore {
           && data.get('archived', false) is bool;
     }
 
+    // A day key that isn't in the future. Two days of slack, since the
+    // key is the day where the person is, which can be ahead of the server.
+    function notAhead(day) {
+      return timestamp.date(int(day[0:4]), int(day[5:7]), int(day[8:10])) <= request.time + duration.value(2, 'd');
+    }
+
     // `done` can be missing: un-ticking on a day with no record yet writes
     // only the day.
     function validDay(day, data) {
-      return data.day == day && isDayKey(day)
+      return data.day == day && isDayKey(day) && notAhead(day)
           && data.get('done', {}) is map && data.get('done', {}).size() <= 200
+          // What each goal earned: 0 (love) or 5 to 10 drops.
+          && data.get('drops', {}) is map && data.get('drops', {}).size() <= 200
+          && data.get('drops', {}).values().hasOnly([0, 5, 6, 7, 8, 9, 10])
           && optionalString(data, 'mood', 20)
           && data.get('rest', false) is bool;
+    }
+
+    // Drops given outside goals, one document each. A video's id names
+    // today's UTC day and which of its three videos it is, so the daily
+    // limit holds here too; a pack's id is the store's purchase id.
+    function utcDay() {
+      return int(math.floor(request.time.toMillis() / 86400000));
+    }
+
+    function validGrant(grantId, data) {
+      return data.at == request.time
+          && ((data.keys().hasOnly(['amount', 'source', 'at'])
+               && data.source == 'ad' && data.amount == 25
+               && grantId in ['ad-' + string(utcDay()) + '-1',
+                              'ad-' + string(utcDay()) + '-2',
+                              'ad-' + string(utcDay()) + '-3'])
+            || (data.keys().hasOnly(['amount', 'source', 'at', 'product'])
+               && data.source == 'pack' && grantId.matches('^pack-[A-Za-z0-9._-]{1,120}$')
+               && ((data.product == 'drops_small' && data.amount == 1000)
+                   || (data.product == 'drops_medium' && data.amount == 3000)
+                   || (data.product == 'drops_large' && data.amount == 8000))));
     }
 
     function validEntry(data) {
@@ -73,12 +110,22 @@ service cloud.firestore {
     }
 
     function validCard(data) {
-      return data.name is string && data.name.size() <= 40
+      return data.keys().hasOnly(['name', 'petName', 'morph', 'outfit', 'room', 'streak', 'weekDays',
+                                  'growth', 'updatedAt'])
+          && data.name is string && data.name.size() <= 40
           && data.petName is string && data.petName.size() <= 40
           && data.morph is string && data.morph.size() <= 20
           && validOutfit(data.outfit)
           && data.room is map && data.room.size() <= 8
-          && data.streak is int && data.weekDays is int;
+          && data.streak is int && data.streak >= 0
+          && data.weekDays is int && data.weekDays >= 0 && data.weekDays <= 7
+          && data.get('growth', 1) is number && data.get('growth', 1) >= 0 && data.get('growth', 1) <= 1
+          && (!('updatedAt' in data) || data.updatedAt == request.time);
+    }
+
+    // Someone you've blocked can't ask to be friends again.
+    function hasBlocked(uid, who) {
+      return exists(/databases/$(database)/documents/users/$(uid)/blocked/$(who));
     }
 
     match /friendCodes/{code} {
@@ -87,6 +134,18 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['uid'])
           && request.resource.data.uid == request.auth.uid;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
+    }
+
+    // A friend or a note reported to the people who run the app. Written
+    // once by whoever is reporting, and read only in the Firebase console.
+    match /reports/{reportId} {
+      allow create: if request.auth != null
+          && request.resource.data.keys().hasOnly(['from', 'about', 'reason', 'text', 'createdAt'])
+          && request.resource.data.from == request.auth.uid
+          && request.resource.data.about is string && request.resource.data.about.size() <= 128
+          && request.resource.data.reason in ['unkind', 'spam', 'unsafe', 'other']
+          && optionalString(request.resource.data, 'text', 300)
+          && request.resource.data.createdAt == request.time;
     }
 
     match /publicProfiles/{uid} {
@@ -112,9 +171,21 @@ service cloud.firestore {
       match /friendRequests/{fromUid} {
         allow read, delete: if isOwner(uid);
         allow create: if request.auth != null && request.auth.uid == fromUid && fromUid != uid
+            && !hasBlocked(uid, fromUid)
+            && request.resource.data.keys().hasOnly(['name', 'petName', 'morph', 'createdAt'])
             && request.resource.data.name is string && request.resource.data.name.size() <= 40
             && request.resource.data.petName is string && request.resource.data.petName.size() <= 40
-            && request.resource.data.morph is string && request.resource.data.morph.size() <= 20;
+            && request.resource.data.morph is string && request.resource.data.morph.size() <= 20
+            && request.resource.data.createdAt == request.time;
+      }
+
+      // People this person has blocked, with the name they had.
+      match /blocked/{otherUid} {
+        allow read, delete: if isOwner(uid);
+        allow create, update: if isOwner(uid) && otherUid != uid
+            && request.resource.data.keys().hasOnly(['name', 'at'])
+            && optionalString(request.resource.data, 'name', 40)
+            && request.resource.data.at == request.time;
       }
 
       // Accepting writes both lists: your own, and the asker's, which is
@@ -130,9 +201,21 @@ service cloud.firestore {
       match /cheers/{cheerId} {
         allow read, delete: if isOwner(uid);
         allow create: if isFriendOf(uid)
+            && request.resource.data.keys().hasOnly(['fromUid', 'fromName', 'kind', 'note', 'createdAt'])
             && request.resource.data.fromUid == request.auth.uid
-            && request.resource.data.kind in ['bubble', 'heart', 'star']
-            && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 40;
+            && request.resource.data.kind in ['hi', 'glad', 'missedYou', 'loveYou', 'wishYouWereHere',
+                                              'bubble', 'heart', 'star', 'visit']
+            && request.resource.data.fromName is string && request.resource.data.fromName.size() <= 40
+            && optionalString(request.resource.data, 'note', 140)
+            && request.resource.data.createdAt == request.time;
+      }
+
+      // Written once and never changed. The owner can delete them, which
+      // deleting the account needs, so the three-videos-a-day count is a
+      // guard against mistakes, not against someone set on cheating.
+      match /drops/{grantId} {
+        allow read, delete: if isOwner(uid);
+        allow create: if isOwner(uid) && validGrant(grantId, request.resource.data);
       }
 
       match /diary_entries/{entryId} {

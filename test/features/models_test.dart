@@ -118,7 +118,10 @@ void main() {
       expect(p.outfit[AxoSlot.face], isNull);
       expect(p.outfit[AxoSlot.neck], Accessory.scarf);
       expect(p.room[RoomSlot.seat], Furniture.beanBag);
-      expect(p.room[RoomSlot.floor], isNull, reason: 'cleared on purpose');
+      expect(p.room.has(Furniture.rock), isFalse, reason: 'cleared on purpose');
+      // The shell and starfish that used to be painted on every floor are
+      // pieces now.
+      expect(p.room.has(Furniture.scallop) && p.room.has(Furniture.starfish), isTrue);
       expect(p.room[RoomSlot.wall], Furniture.clock);
       expect(p.room[RoomSlot.rug], isNull);
       expect(p.owned, {'wear:bow', 'wear:scarf'});

@@ -5,9 +5,8 @@ import 'package:material_ui/material_ui.dart';
 enum AxoPattern { plain, stars, patches, chimera, ombre, glow }
 
 /// The colours the axolotl can be, named after real axolotl morphs where
-/// there is one. Only the three base colours, grey, pink and green, are on
-/// offer; the rest are kept so older saves still read, and anyone who
-/// already has one keeps it.
+/// there is one. One of the three base colours, grey, pink and green, is
+/// chosen at sign-up and is yours; every other colour is in the market.
 enum AxoMorph {
   mist('Mist', 'Periwinkle', Color(0xFFA7B5D1), Color(0xFF66748F), Color(0xFF6E82A7), Color(0xFF43424B)),
   // Blossom and Moss are the pink and green from the original design, with
@@ -102,6 +101,107 @@ enum AxoMorph {
     Color(0xFF4F8C3A),
     pattern: AxoPattern.glow,
     accent: Color(0xFFC8FF7A),
+  ),
+  rose('Rose', 'Dusty rose', Color(0xFFEDC0C7), Color(0xFFC0607A), Color(0xFFE38FA1), Color(0xFF8E4A5B)),
+  berry('Berry', 'Raspberry', Color(0xFFF5B3CD), Color(0xFFC2185B), Color(0xFFEA739F), Color(0xFF8A1846)),
+  cherry('Cherry', 'Red', Color(0xFFFFBDB8), Color(0xFFE0393E), Color(0xFFFF7E7E), Color(0xFFA0262A)),
+  tangerine('Tangerine', 'Orange', Color(0xFFFFCB95), Color(0xFFF27B1F), Color(0xFFFFA160), Color(0xFFB0560F)),
+  sand('Sand', 'Beach beige', Color(0xFFF2E2C6), Color(0xFFC9A06A), Color(0xFFF0B9A0), Color(0xFF8E7148)),
+  lime('Lime', 'Zesty green', Color(0xFFD9F5A6), Color(0xFF7CB82F), Color(0xFFADDC66), Color(0xFF557F1D)),
+  fern('Fern', 'Deep green', Color(0xFF8DB596), Color(0xFF3F6B4C), Color(0xFFA6D0AF), Color(0xFF2C4A35)),
+  ice('Ice', 'Frosty blue', Color(0xFFE8F7FF), Color(0xFF7CC6F0), Color(0xFFFFC7DE), Color(0xFF8AA9BF)),
+  denim('Denim', 'Indigo blue', Color(0xFF9DAEE0), Color(0xFF3A4FA3), Color(0xFFB8C3EE), Color(0xFF2A3878)),
+  plum('Plum', 'Deep purple', Color(0xFFB399CB), Color(0xFF5E3A82), Color(0xFFCDAEE3), Color(0xFF432A5E)),
+  storm('Storm', 'Slate grey', Color(0xFFC2C7CF), Color(0xFF6C7280), Color(0xFFD6AFBB), Color(0xFF4A505C)),
+  peacock(
+    'Peacock',
+    'Green to blue fade',
+    Color(0xFF98E6C9),
+    Color(0xFF2F7FD0),
+    Color(0xFF74D0C2),
+    Color(0xFF246A7A),
+    pattern: AxoPattern.ombre,
+    accent: Color(0xFF86B6F2),
+  ),
+  cottonCandy(
+    'Cotton candy',
+    'Pink to blue fade',
+    Color(0xFFFFD3E8),
+    Color(0xFF9C8CF0),
+    Color(0xFFFF9FCB),
+    Color(0xFF8A6FA8),
+    pattern: AxoPattern.ombre,
+    accent: Color(0xFFC2E3FF),
+  ),
+  lava(
+    'Lava',
+    'Orange to red fade',
+    Color(0xFFFFC985),
+    Color(0xFFE0393E),
+    Color(0xFFFF9070),
+    Color(0xFFA0362A),
+    pattern: AxoPattern.ombre,
+    accent: Color(0xFFFF7262),
+  ),
+  calico(
+    'Calico',
+    'White with orange patches',
+    Color(0xFFFBF8F6),
+    Color(0xFFE07A3A),
+    Color(0xFFFFB9A0),
+    Color(0xFFADA3A8),
+    pattern: AxoPattern.patches,
+    accent: Color(0xFFF0A050),
+  ),
+  dalmatian(
+    'Dalmatian',
+    'White with dark patches',
+    Color(0xFFFBF8F6),
+    Color(0xFF5E5A6B),
+    Color(0xFFFFB9C8),
+    Color(0xFFADA3A8),
+    pattern: AxoPattern.patches,
+    accent: Color(0xFF2E2B36),
+  ),
+  nebula(
+    'Nebula',
+    'Pink starry night',
+    Color(0xFF7D52A1),
+    Color(0xFFFF8BD1),
+    Color(0xFFC77EE3),
+    Color(0xFF3E2160),
+    pattern: AxoPattern.stars,
+    accent: Color(0xFFFFFFFF),
+  ),
+  moonbeam(
+    'Moonbeam',
+    'Glows pale blue',
+    Color(0xFFDFE9FF),
+    Color(0xFF8FA8F5),
+    Color(0xFFFFC6E0),
+    Color(0xFF6C7FB8),
+    pattern: AxoPattern.glow,
+    accent: Color(0xFFBFD4FF),
+  ),
+  aurora(
+    'Aurora',
+    'Glows pink',
+    Color(0xFFFFD9F1),
+    Color(0xFFE86CC4),
+    Color(0xFFFFA8D8),
+    Color(0xFFA84C8C),
+    pattern: AxoPattern.glow,
+    accent: Color(0xFFFF9BE0),
+  ),
+  harlequin(
+    'Harlequin',
+    'Half Sky, half Sunny',
+    Color(0xFFC2E4FF),
+    Color(0xFF3E9BEA),
+    Color(0xFF86C3F5),
+    Color(0xFF2A69A8),
+    pattern: AxoPattern.chimera,
+    partner: AxoMorph.sunny,
   );
 
   const AxoMorph(
@@ -139,11 +239,14 @@ enum AxoMorph {
   final Color? mouth;
   final Color? tongue;
 
-  /// One of the three base colours, all free: everything else about the
-  /// axolotl's look is dress-up.
+  /// One of the three colours offered at sign-up. The one chosen is yours;
+  /// the others are in the market like every other colour.
   bool get starter => starters.contains(this);
 
   static const starters = [mist, blossom, moss];
+
+  /// Patterned colours: stars, patches, halves, fades and glows.
+  bool get fancy => pattern != AxoPattern.plain;
 
   /// Reads a stored value, including the colours the first version of the
   /// app saved (`blue`, `pink`, `purple`).

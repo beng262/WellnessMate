@@ -86,6 +86,7 @@ class WhiteButton extends StatelessWidget {
       button: true,
       enabled: enabled,
       label: label,
+      onTap: enabled ? onPressed : null,
       excludeSemantics: true,
       child: AnimatedOpacity(
         duration: const Duration(milliseconds: 150),
@@ -145,6 +146,7 @@ class ImageButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      onTap: onPressed,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
@@ -270,6 +272,7 @@ class IconTap extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      onTap: onPressed,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
@@ -310,6 +313,7 @@ class RoundIconButton extends StatelessWidget {
     return Semantics(
       button: true,
       label: label,
+      onTap: onPressed,
       excludeSemantics: true,
       child: Tooltip(
         message: label,
